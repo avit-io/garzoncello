@@ -60,7 +60,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 @bold{IV. La macchina}
 
 @itemlist[
-  @item{10. @italic{Eval e apply.} Il valutatore costruito un pezzo alla volta, in modo che giri
+  @item{10. @seclink["eval-apply"]{@italic{Eval e apply.}} Il valutatore costruito un pezzo alla volta, in modo che giri
         a ogni passo: espressioni, ambienti, procedure, forme speciali.}
   @item{11. @italic{Cambiare la macchina.} Un linguaggio è il suo valutatore, e il valutatore si
         può fare altrimenti: ordine normale, analisi separata dall'esecuzione.}
@@ -99,3 +99,4 @@ dice.
 @include-section["07-etichette.scrbl"]
 @include-section["08-assegnamento.scrbl"]
 @include-section["09-stream.scrbl"]
+@include-section["10-eval-apply.scrbl"]

@@ -10,7 +10,7 @@
 (provide esempio)
 
 ;; ponytail: un valutatore solo per tutto il libro, le definizioni si accumulano di capitolo in
-;; capitolo come in SICP; uno per capitolo quando due capitoli vorranno lo stesso nome (cap. 10: eval).
+;; capitolo come in SICP; uno per capitolo quando due capitoli vorranno lo stesso nome.
 (define ev (make-base-eval #:lang 'racket/base))
 
 (define-syntax-rule (esempio e ...)
