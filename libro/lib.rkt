@@ -15,3 +15,7 @@
 
 (define-syntax-rule (esempio e ...)
   (examples #:eval ev #:label #f e ...))
+
+;; Le coppie come le scrive Scheme, (1 . 2), senza l'apostrofo che Racket antepone: quote arriva al
+;; capitolo 6, e fino ad allora un segno non spiegato non deve comparire.
+(ev '(print-as-expression #f))

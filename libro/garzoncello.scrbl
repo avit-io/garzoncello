@@ -33,16 +33,16 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 @bold{I. Macinare i colori}
 
 @itemlist[#:style 'ordered
-  @item{@secref["espressioni"]. Valori, combinazioni, nomi. Valutare è sostituire.}
-  @item{@secref["processi"]. La procedura è il testo, il processo è ciò che accade
+  @item{@seclink["espressioni"]{@italic{Espressioni.}} Valori, combinazioni, nomi. Valutare è sostituire.}
+  @item{@seclink["processi"]{@italic{Procedure e processi.}} La procedura è il testo, il processo è ciò che accade
         quando lo si esegue: ricorsione, iterazione, e quanto costano.}
-  @item{@secref["valori"]. @racket[lambda], le procedure che ricevono e
+  @item{@seclink["valori"]{@italic{Procedure come valori.}} @racket[lambda], le procedure che ricevono e
         restituiscono procedure, le chiusure.}]
 
 @bold{II. Il disegno}
 
 @itemlist[
-  @item{4. @italic{Che cos'è un dato.} Le coppie, le barriere di astrazione, e un @racket[cons]
+  @item{4. @seclink["dati"]{@italic{Che cos'è un dato.}} Le coppie, le barriere di astrazione, e un @racket[cons]
         fatto di sole procedure.}
   @item{5. @italic{Liste e sequenze.} @racket[map], @racket[filter] e @racket[foldr] come
         interfacce su cui ci si accorda.}
@@ -93,3 +93,4 @@ dice.
 @include-section["01-espressioni.scrbl"]
 @include-section["02-processi.scrbl"]
 @include-section["03-valori.scrbl"]
+@include-section["04-dati.scrbl"]
