@@ -34,7 +34,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 
 @itemlist[#:style 'ordered
   @item{@secref["espressioni"]. Valori, combinazioni, nomi. Valutare è sostituire.}
-  @item{@italic{Procedure e processi.} La procedura è il testo, il processo è ciò che accade
+  @item{@secref["processi"]. La procedura è il testo, il processo è ciò che accade
         quando lo si esegue: ricorsione, iterazione, e quanto costano.}
   @item{@italic{Procedure come valori.} @racket[lambda], le procedure che ricevono e
         restituiscono procedure, le chiusure.}]
@@ -91,3 +91,4 @@ e molte delle idee stesse sono di Abelson e Sussman. Dove un esempio viene dal l
 dice.
 
 @include-section["01-espressioni.scrbl"]
+@include-section["02-processi.scrbl"]
