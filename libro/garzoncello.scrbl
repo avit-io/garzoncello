@@ -46,7 +46,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
         fatto di sole procedure.}
   @item{5. @seclink["liste"]{@italic{Liste e sequenze.}} @racket[map], @racket[filter] e @racket[foldr] come
         interfacce su cui ci si accorda.}
-  @item{6. @italic{Il codice è dato.} @racket[quote], i simboli, la derivazione simbolica: il
+  @item{6. @seclink["codice"]{@italic{Il codice è dato.}} @racket[quote], i simboli, la derivazione simbolica: il
         punto in cui Lisp si separa dagli altri linguaggi.}
   @item{7. @italic{Dati con l'etichetta.} Scegliere secondo il tipo, operazioni generiche.}]
 
@@ -95,3 +95,4 @@ dice.
 @include-section["03-valori.scrbl"]
 @include-section["04-dati.scrbl"]
 @include-section["05-liste.scrbl"]
+@include-section["06-codice.scrbl"]
