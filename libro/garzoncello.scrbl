@@ -53,7 +53,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 @bold{III. Il tempo}
 
 @itemlist[
-  @item{8. @italic{Assegnamento.} Che cosa si guadagna e che cosa si perde quando un nome può
+  @item{8. @seclink["assegnamento"]{@italic{Assegnamento.}} Che cosa si guadagna e che cosa si perde quando un nome può
         cambiare valore: la sostituzione cade, e servono gli ambienti.}
   @item{9. @italic{Stream.} Il tempo trattato come un dato; la valutazione rimandata.}]
 
@@ -97,3 +97,4 @@ dice.
 @include-section["05-liste.scrbl"]
 @include-section["06-codice.scrbl"]
 @include-section["07-etichette.scrbl"]
+@include-section["08-assegnamento.scrbl"]
