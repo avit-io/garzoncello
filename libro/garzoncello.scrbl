@@ -62,7 +62,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 @itemlist[
   @item{10. @seclink["eval-apply"]{@italic{Eval e apply.}} Il valutatore costruito un pezzo alla volta, in modo che giri
         a ogni passo: espressioni, ambienti, procedure, forme speciali.}
-  @item{11. @italic{Cambiare la macchina.} Un linguaggio è il suo valutatore, e il valutatore si
+  @item{11. @seclink["cambiare"]{@italic{Cambiare la macchina.}} Un linguaggio è il suo valutatore, e il valutatore si
         può fare altrimenti: ordine normale, analisi separata dall'esecuzione.}
   @item{12. @italic{Altrove.} Il confronto con Python, JavaScript, Go e Haskell, in un luogo solo:
         espressioni e istruzioni, sintassi e dati, macro, visibilità dei nomi, chiamate in coda.}]
@@ -100,3 +100,4 @@ dice.
 @include-section["08-assegnamento.scrbl"]
 @include-section["09-stream.scrbl"]
 @include-section["10-eval-apply.scrbl"]
+@include-section["11-cambiare.scrbl"]
