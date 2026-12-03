@@ -48,7 +48,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
         interfacce su cui ci si accorda.}
   @item{6. @seclink["codice"]{@italic{Il codice è dato.}} @racket[quote], i simboli, la derivazione simbolica: il
         punto in cui Lisp si separa dagli altri linguaggi.}
-  @item{7. @italic{Dati con l'etichetta.} Scegliere secondo il tipo, operazioni generiche.}]
+  @item{7. @seclink["etichette"]{@italic{Dati con l'etichetta.}} Scegliere secondo il tipo, operazioni generiche.}]
 
 @bold{III. Il tempo}
 
@@ -96,3 +96,4 @@ dice.
 @include-section["04-dati.scrbl"]
 @include-section["05-liste.scrbl"]
 @include-section["06-codice.scrbl"]
+@include-section["07-etichette.scrbl"]
