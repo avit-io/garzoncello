@@ -1,0 +1,44 @@
+/* Il manuale di Scribble, in Ocra: ogni colore e carattere è un token di ocra.css (di bottega),
+   che viene prima. Qui si dice solo dove vanno le cose. */
+body, .maincolumn, .main, .tocset, .tocview, .tocsub, .versionbox, .navsettop, .navsetbottom {
+  background: var(--surface); color: var(--ink); font-family: var(--font-serif);
+}
+.maincolumn { font-size: 19px; line-height: 31px; }
+h1, h2, h3, h4, .tocviewtitle, .tocviewlink, .tocviewselflink, .version {
+  font-family: var(--font-display); color: var(--ink);
+}
+a, a:visited, .tocviewlink, .tocsubseclink { color: var(--syn-apply); }
+.tocviewselflink { background: var(--selection); }
+.stt, tt, code, .SVerbatim, .RktBlk, .SCodeFlow, .RktPn, .RktSym, .RktVal, .RktRes, .RktOut, .RktErr, .RktIn, .RktCmt, .RktMeta, .RktValLink, .RktStxLink, .RktModLink {
+  font-family: var(--font-mono); font-size: 0.85em;
+}
+.boxed { background: var(--surface-raised); border: none; }
+.boxed td { padding: var(--space-1) var(--space-2); }
+.versionbox { display: none; }   /* la versione di Racket: non è quella del libro */
+
+/* Un esempio: una sessione al prompt, valutata mentre il sito si costruiva. */
+.SCodeFlow, .SVerbatim {
+  background: var(--surface-sunken); color: var(--ink); line-height: 24px;
+  padding: var(--space-4) var(--space-6); overflow-x: auto; border: none; border-radius: var(--radius-0);
+}
+.SCodeFlow .SCodeFlow { padding: 0; }
+.SCodeFlow td { font-size: 15px; }
+
+/* I colori del codice, per ruolo: gli stessi di banco. */
+.RktPn                              { color: var(--syn-paren); }
+.RktSym, .RktIn                     { color: var(--ink); }
+.RktValLink, .RktStxLink, .RktModLink, .RktValLink:visited, .RktStxLink:visited { color: var(--syn-apply); text-decoration: none; }
+.RktStxLink                         { color: var(--syn-special); }
+.RktVal, .RktRes                    { color: var(--syn-value); }
+.RktCmt                             { color: var(--syn-comment); font-style: italic; }
+.RktOut, .RktMeta                   { color: var(--ink-muted); }
+.RktErr                             { color: var(--cinabro); font-style: normal; }
+
+/* Un secondo colore accanto all'ocra: surface-lead, per ciò che guida (il menu, le barre, il filo dei titoli). */
+.tocset, .navsettop, .navsetbottom, .nonavigation, .navleft, .navright, .nosearchform { background: var(--surface-lead); color: var(--ink-muted); }
+.tocset { border-right: 3px solid var(--syn-apply); }
+.tocview, .tocsub, .tocviewlist, .tocsublist, .tocviewsublist { background: transparent; }
+.tocviewtitle, .tocviewtitle a, .tocsubtitle { color: var(--syn-apply); }
+.tocset .tocviewselflink, .tocset .tocviewselflink:visited { background: var(--surface-lead-strong); color: var(--ink); }
+h2, h3 { border-bottom: 2px solid var(--surface-lead-strong); padding-bottom: var(--space-1); }
+.boxed tr:first-child td { background: var(--surface-lead); }

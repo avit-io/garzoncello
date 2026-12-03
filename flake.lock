@@ -1,0 +1,48 @@
+{
+  "nodes": {
+    "bottega": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796314840,
+        "narHash": "sha256-qUvnGV3ipaBpwVn+Q9f+NZFFVvQyhUhMDnmSHWw5lOM=",
+        "owner": "avit-io",
+        "repo": "bottega",
+        "rev": "310a15bc7953960e6c3ce238af2f6640b35f7589",
+        "type": "github"
+      },
+      "original": {
+        "owner": "avit-io",
+        "repo": "bottega",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1796214477,
+        "narHash": "sha256-3bA0YD6HvigPzB3zsjIM2Q7KxflxFDV/+CqQG3n7F08=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "02c2b5b48355961ddce5bb2b7d5dd1a56449ed65",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.05",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "bottega": "bottega",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
