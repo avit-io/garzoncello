@@ -36,7 +36,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
   @item{@secref["espressioni"]. Valori, combinazioni, nomi. Valutare è sostituire.}
   @item{@secref["processi"]. La procedura è il testo, il processo è ciò che accade
         quando lo si esegue: ricorsione, iterazione, e quanto costano.}
-  @item{@italic{Procedure come valori.} @racket[lambda], le procedure che ricevono e
+  @item{@secref["valori"]. @racket[lambda], le procedure che ricevono e
         restituiscono procedure, le chiusure.}]
 
 @bold{II. Il disegno}
@@ -92,3 +92,4 @@ dice.
 
 @include-section["01-espressioni.scrbl"]
 @include-section["02-processi.scrbl"]
+@include-section["03-valori.scrbl"]
