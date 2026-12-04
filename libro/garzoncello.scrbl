@@ -70,17 +70,30 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 @bold{V. Sotto la macchina}
 
 @itemlist[
-  @item{13. @italic{Registri e stack.} Il valutatore a controllo esplicito: dove va a finire la
-        ricorsione quando sotto non c'è più nessuno a cui chiederla.}]
+  @item{13. @seclink["registri"]{@italic{Registri e stack.}} Il valutatore a controllo esplicito: dove va a finire la
+        ricorsione quando sotto non c'è più nessuno a cui chiederla, e che cosa si può fare del
+        resto di un calcolo quando è un dato.}]
 
-@bold{VI. Verso bottega}
+@bold{VI. Sapere prima}
 
 @itemlist[
   @item{14. @italic{I tipi come giudizi.} Da un predicato che risponde sì o no a
-        un'affermazione che si dimostra.}
-  @item{15. @italic{La totalità.} Che cosa si ottiene rinunciando alla ricorsione generale.}
-  @item{16. @italic{Il piano.} Un eval puro che calcola un dato, un apply che lo esegue chiedendo
-        al mondo: la macchina del capitolo 10, divisa in due.}]
+        un'affermazione che si controlla prima di eseguire.}
+  @item{15. @italic{Proposizioni come tipi.} Tipi che dipendono da valori; una dimostrazione è
+        un programma.}
+  @item{16. @italic{La totalità.} Che cosa si ottiene rinunciando alla ricorsione generale.}]
+
+@bold{VII. Verso bottega}
+
+@itemlist[
+  @item{17. @italic{Il piano.} Un eval puro che calcola un dato, un apply che lo esegue chiedendo
+        al mondo: la macchina del capitolo 10, divisa in due.}
+  @item{18. @italic{Teoremi su un piano.} Poiché il piano è un dato, se ne dimostrano le
+        proprietà prima che parta qualcosa.}
+  @item{19. @italic{Descrivere.} Il piano non lo scrive nessuno: si dice che cosa si vuole, e
+        l'ordine si ricava dai bisogni.}
+  @item{20. @italic{Chiedere e volere.} I due modi di parlare a un mondo, e quanto se ne può
+        garantire.}]
 
 @section[#:tag "debiti" #:style (quote unnumbered)]{Debiti}
 
@@ -102,3 +115,4 @@ dice.
 @include-section["10-eval-apply.scrbl"]
 @include-section["11-cambiare.scrbl"]
 @include-section["12-altrove.scrbl"]
+@include-section["13-registri.scrbl"]

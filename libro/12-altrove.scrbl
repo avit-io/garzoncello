@@ -274,7 +274,7 @@ sapere di un programma leggendolo soltanto? Che non somma numeri a testi, certo.
 tutti i casi. E poi? Che una lista non è vuota quando se ne chiede il primo elemento? Che un
 calcolo finisce? Che un prelievo non porta mai il saldo sotto zero? Haskell alle ultime tre
 domande non risponde. Ci sono linguaggi che rispondono, e bottega è uno di quelli. È
-l'argomento dell'ultima parte del libro.
+l'argomento della sesta parte del libro.
 
 @section{Il programma è un dato?}
 
@@ -349,7 +349,7 @@ di questi passaggi.
 
 Ne restano due da vedere. Quello che traduce verso il basso, e ci dirà finalmente su che cosa
 poggia la ricorsione: è il prossimo capitolo. E quello che controlla, a cui è dedicata tutta
-l'ultima parte.
+la sesta parte.
 
 @section{Alla prova}
 
