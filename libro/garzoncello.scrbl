@@ -81,7 +81,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
         un'affermazione che si controlla prima di eseguire.}
   @item{15. @seclink["proposizioni"]{@italic{Proposizioni come tipi.}} Tipi che dipendono da valori; una dimostrazione è
         un programma.}
-  @item{16. @italic{La totalità.} Che cosa si ottiene rinunciando alla ricorsione generale.}]
+  @item{16. @seclink["totalita"]{@italic{La totalità.}} Che cosa si ottiene rinunciando alla ricorsione generale.}]
 
 @bold{VII. Verso bottega}
 
@@ -118,3 +118,4 @@ dice.
 @include-section["13-registri.scrbl"]
 @include-section["14-giudizi.scrbl"]
 @include-section["15-proposizioni.scrbl"]
+@include-section["16-totalita.scrbl"]
