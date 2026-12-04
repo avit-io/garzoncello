@@ -88,7 +88,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 @itemlist[
   @item{17. @seclink["piano"]{@italic{Il piano.}} Un eval puro che calcola un dato, un apply che lo esegue chiedendo
         al mondo: la macchina del capitolo 10, divisa in due.}
-  @item{18. @italic{Teoremi su un piano.} Poiché il piano è un dato, se ne dimostrano le
+  @item{18. @seclink["teoremi"]{@italic{Teoremi su un piano.}} Poiché il piano è un dato, se ne dimostrano le
         proprietà prima che parta qualcosa.}
   @item{19. @italic{Descrivere.} Il piano non lo scrive nessuno: si dice che cosa si vuole, e
         l'ordine si ricava dai bisogni.}
@@ -120,3 +120,4 @@ dice.
 @include-section["15-proposizioni.scrbl"]
 @include-section["16-totalita.scrbl"]
 @include-section["17-piano.scrbl"]
+@include-section["18-teoremi.scrbl"]
