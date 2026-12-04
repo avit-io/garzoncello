@@ -371,9 +371,9 @@ che lo modifica, mai le due cose insieme. Condividere va bene, cambiare va bene;
 fa danni.
 
 @bold{Haskell} sceglie la via più drastica: l'assegnamento non c'è. Tutto il linguaggio è
-affresco, e gli effetti sul mondo vengono descritti invece che eseguiti. È anche, in altro modo,
-la strada di bottega, dove la valutazione è pura e produce un @emph{piano}, un dato che dice
-che cosa fare, e solo dopo qualcuno lo esegue. Ci arriveremo all'ultimo capitolo; per ora basti
+affresco, e gli effetti sul mondo vengono descritti invece che eseguiti: la valutazione è pura
+e produce un @emph{piano}, un dato che dice che cosa fare, e solo dopo qualcuno lo esegue. È
+una strada che prenderemo anche noi, al capitolo 17; per ora basti
 sapere che la domanda «dove metto il tempo?» ha più di una risposta, e che metterlo dappertutto
 è soltanto la più antica.
 

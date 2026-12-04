@@ -266,10 +266,13 @@ gli basta: @racket[then] quando la risposta non serve, @racket[branch] quando se
 un sì o un no, @racket[bind] quando non se ne può fare a meno. Il prossimo capitolo è su ciò
 che si guadagna a tenersi dalla parte leggibile.
 
-@section{In bottega}
+@section{Con i tipi}
 
-In bottega il piano è questo, con i tipi. Ecco la sua dichiarazione, alleggerita di qualche
-riga.
+Il nostro piano è una lista con un cartiglio, e niente vieta di scriverne uno storto: un
+@racket[branch] con un ramo solo, un @racket[bind] la cui procedura aspetta un numero e
+riceve un testo. In un linguaggio con i tipi dei capitoli scorsi il piano si dichiara, e
+quegli errori li trova il giudice. La dichiarazione avrebbe pressappoco questa forma. La
+notazione è quella di bottega, che incontreremo per intero all'ultimo capitolo.
 
 @racketblock[(data Cmd : (→ Type (Type 1))
                (ret     : (→ A (Cmd A)))
@@ -294,7 +297,7 @@ dava per inteso:
   @item{@racket[ask] prende una @racket[(Req A)], una richiesta la cui risposta è un
         @racket[A].}]
 
-@racket[Req] è la tabella delle richieste. Ogni mondo vi aggiunge le sue righe, e ogni riga
+@racket[Req] è il tipo delle richieste, e va dichiarato allo stesso modo. Ogni sua riga
 dice che cosa si consegna al mondo e di che tipo è ciò che torna: un processo dà la sua
 uscita, un'osservazione dà un sì o un no. Chiedere una cosa che non è una richiesta, o usare
 una risposta come se fosse di un altro tipo, non è un guasto a metà dell'esecuzione: è un
@@ -330,8 +333,7 @@ puro, e totale; apply è diventato piccolo, e non decide niente: percorre il pia
 richieste a chi le sa soddisfare. Le decisioni, cioè l'ordine dei passi, i rami, che cosa fare
 di un fallimento, stanno scritte nel piano, dove si vedono.
 
-I momenti, che al capitolo 11 erano due, sono diventati tre, e in bottega hanno un nome
-ciascuno: si @emph{controlla} il programma, e sono i tipi; si guarda il @emph{piano} che
+I momenti, che al capitolo 11 erano due, sono diventati tre: si @emph{controlla} il programma, e sono i tipi; si guarda il @emph{piano} che
 calcola, senza eseguirlo; e lo si @emph{esegue}.
 
 @section{Altrove}

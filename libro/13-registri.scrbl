@@ -319,9 +319,9 @@ non tocca mai niente fuori di sé: quando le serve qualcosa lo dice, e si ferma.
 non calcola niente: porta le domande al mondo e le risposte alla pila. Chi vuole provare il
 programma senza disturbare nessuno gli dà un mondo finto, come il secondo.
 
-Questa divisione, un calcolo che chiede e qualcuno fuori che risponde, è il modo in cui
-bottega parla con tutto ciò che non è bottega. La ritroveremo al capitolo 17, con i tipi a dire
-che cosa si può chiedere e che cosa torna.
+Questa divisione, un calcolo che chiede e qualcuno fuori che risponde, la ritroveremo al
+capitolo 17. Là ciò che si chiede starà scritto in un dato, che si può leggere prima di
+rispondere a qualunque cosa.
 
 @section[#:tag "registri-controluce"]{In controluce: le due regole, e una terza}
 

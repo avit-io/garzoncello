@@ -204,22 +204,6 @@ che poi è fallita. Non è partito niente: nessun processo, nessuna richiesta. I
 contiene quel piano e quella dichiarazione non supera il controllo, come non lo superava
 quello che sommava un numero a un testo.
 
-Questo è lo stesso esempio, in bottega.
-
-@racketblock[(claim release (Cmd Out))
-             (define release
-               (then (run (exec "go" (list "test" "./...")))
-                     (run (exec "kubectl" (list "apply" "-f" "k8s/")))))
-
-             (claim tested-first
-               (Precedes (program? "go" "test") (program? "kubectl" "apply") release))
-             (define tested-first auto)]
-
-@racket[Precedes] è una proposizione, come @racket[Equal]. @racket[auto], lo si è detto, vuol
-dire «la dimostrazione trovala tu, calcolando». Con i due passi scambiati il programma è
-rifiutato alla riga della prova, e il messaggio dice che la proposizione, calcolata, non dà
-vero.
-
 @section{Perché basta calcolare}
 
 Al capitolo 15 @racket[refl] si fermava davanti a «per ogni @italic{n}». Qui ha dimostrato una
@@ -238,9 +222,9 @@ linguaggio totale un programma del tipo giusto lo è.
 
 Dove un piano dipende da qualcosa che non si conosce ancora, per esempio da quale cartella di
 sorgenti gli verrà data, calcolare non basta più, e si torna alle due strade del capitolo 15.
-Bottega percorre la prima: calcola con l'incognita fin dove può. E poiché le storie non
-guardano dentro le descrizioni, ma soltanto in che ordine vengono chieste, di solito può fino
-in fondo: lo stesso teorema vale «per ogni sorgente».
+Un giudice più capace del nostro percorre la prima: calcola con l'incognita fin dove può. E
+poiché le storie non guardano dentro le richieste, ma soltanto in che ordine vengono fatte,
+di solito può fino in fondo: lo stesso teorema vale «per ogni sorgente».
 
 @section{Che cosa un teorema così non dice}
 
@@ -257,8 +241,8 @@ Si è dimostrato che in ogni storia la richiesta @racket[tests] riesce prima che
         servizio cadere un minuto dopo.}]
 
 Il teorema parla del piano; del mondo non sa niente, e non finge di sapere. Per sapere com'è
-il mondo c'è un modo solo, ed è andare a guardare: sarà l'argomento dell'ultimo capitolo.
-Intanto si è guadagnato questo: gli errori di ordine, di rami dimenticati, di fallimenti
+il mondo c'è un modo solo, ed è andare a guardare, e nessun tipo lo fa al posto nostro.
+Si è guadagnato questo: gli errori di ordine, di rami dimenticati, di fallimenti
 ignorati, che sono errori nostri e non del mondo, non arrivano più all'esecuzione.
 
 @section[#:tag "teoremi-controluce"]{In controluce: un dato, e chi lo legge}
@@ -308,7 +292,7 @@ deploy:
 }
 
 Non è una dimostrazione, ma è un'idea che merita attenzione: l'ordine non è scritto come
-sequenza di passi. È ricavato da ciò di cui ciascuno ha bisogno. È la prossima fermata.
+sequenza di passi. È ricavato da ciò di cui ciascuno ha bisogno.
 
 @section{Alla prova}
 
@@ -346,5 +330,14 @@ sequenza di passi. È ricavato da ciò di cui ciascuno ha bisogno. È la prossim
         fallisce, il ripristino viene tentato.» Che cosa manca alle nostre storie per poterla
         dire?}]
 
-La definizione delle storie, con @racket[did] e @racket[tried], è quella di bottega,
-semplificata.
+@section[#:style 'unnumbered #:tag "fine-parte-7"]{Fine della settima parte}
+
+Il linguaggio che non sapeva fare niente ora fa, senza che gli si sia restituito
+l'assegnamento: descrive, e qualcun altro agisce. E di ciò che ha descritto si dimostra
+qualcosa prima che accada.
+
+Ma le dimostrazioni di queste pagine sono tutte dello stesso genere: si calcola, e si guarda
+che cosa esce. Funziona finché non c'è niente di ignoto. Al capitolo 15 @racket[refl] si era
+fermato davanti a «per ogni @italic{n}», e qui tre dimostrazioni per tre versioni non ne
+hanno fatta una per tutte. Al nostro giudice manca un modo di ragionare su un valore che non
+conosce. Quel modo esiste, ed è una vecchia conoscenza: la ricorsione.

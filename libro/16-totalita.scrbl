@@ -30,9 +30,9 @@ programma che non finisce dimostra qualunque cosa.
 Il secondo è il giudice. Da quando @racket[refl] calcola, per accettare un programma bisogna
 eseguirne dei pezzi; e se un pezzo non finisce, non finisce il controllo.
 
-Ce n'è un terzo, che riguarda dove stiamo andando. In bottega un programma non agisce:
-calcola un @emph{piano}, cioè un dato che descrive ciò che andrà fatto, e quel piano viene
-letto, e su di esso si dimostrano delle proprietà, prima che parta qualcosa. Perché questo
+Ce n'è un terzo, che riguarda dove stiamo andando. Fra poco i nostri programmi smetteranno
+di agire: calcoleranno un @emph{piano}, cioè un dato che descrive ciò che andrà fatto, e quel
+piano verrà letto, e su di esso si dimostreranno delle proprietà, prima che parta qualcosa. Perché questo
 abbia senso, il calcolo del piano deve finire. Sempre, non quasi sempre.
 
 Un linguaggio in cui ogni programma arriva a un valore si dice @emph{totale}.
