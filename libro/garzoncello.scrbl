@@ -28,8 +28,6 @@ la risposta che si legge sotto una riga è quella che la macchina ha dato davver
 
 @section[#:tag "percorso" #:style (quote unnumbered)]{Il percorso}
 
-I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora nascere.
-
 @bold{I. Macinare i colori}
 
 @itemlist[#:style 'ordered
@@ -83,17 +81,19 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
         un programma.}
   @item{16. @seclink["totalita"]{@italic{La totalità.}} Che cosa si ottiene rinunciando alla ricorsione generale.}]
 
-@bold{VII. Verso bottega}
+@bold{VII. Descrivere invece di fare}
 
 @itemlist[
   @item{17. @seclink["piano"]{@italic{Il piano.}} Un eval puro che calcola un dato, un apply che lo esegue chiedendo
         al mondo: la macchina del capitolo 10, divisa in due.}
   @item{18. @seclink["teoremi"]{@italic{Teoremi su un piano.}} Poiché il piano è un dato, se ne dimostrano le
-        proprietà prima che parta qualcosa.}
-  @item{19. @italic{Descrivere.} Il piano non lo scrive nessuno: si dice che cosa si vuole, e
-        l'ordine si ricava dai bisogni.}
-  @item{20. @italic{Chiedere e volere.} I due modi di parlare a un mondo, e quanto se ne può
-        garantire.}]
+        proprietà prima che parta qualcosa.}]
+
+@bold{VIII. A bottega}
+
+@itemlist[
+  @item{19. @seclink["induzione"]{@italic{L'induzione.}} Calcolare con un'incognita, e dimostrare per tutti i
+        numeri ragionando su due casi: il giudice arriva dove comincia bottega.}]
 
 @section[#:tag "debiti" #:style (quote unnumbered)]{Debiti}
 
@@ -121,3 +121,4 @@ dice.
 @include-section["16-totalita.scrbl"]
 @include-section["17-piano.scrbl"]
 @include-section["18-teoremi.scrbl"]
+@include-section["19-induzione.scrbl"]
