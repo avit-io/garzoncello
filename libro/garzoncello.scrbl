@@ -79,7 +79,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 @itemlist[
   @item{14. @seclink["giudizi"]{@italic{I tipi come giudizi.}} Da un predicato che risponde sì o no a
         un'affermazione che si controlla prima di eseguire.}
-  @item{15. @italic{Proposizioni come tipi.} Tipi che dipendono da valori; una dimostrazione è
+  @item{15. @seclink["proposizioni"]{@italic{Proposizioni come tipi.}} Tipi che dipendono da valori; una dimostrazione è
         un programma.}
   @item{16. @italic{La totalità.} Che cosa si ottiene rinunciando alla ricorsione generale.}]
 
@@ -117,3 +117,4 @@ dice.
 @include-section["12-altrove.scrbl"]
 @include-section["13-registri.scrbl"]
 @include-section["14-giudizi.scrbl"]
+@include-section["15-proposizioni.scrbl"]
