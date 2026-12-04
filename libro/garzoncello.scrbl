@@ -77,7 +77,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 @bold{VI. Sapere prima}
 
 @itemlist[
-  @item{14. @italic{I tipi come giudizi.} Da un predicato che risponde sì o no a
+  @item{14. @seclink["giudizi"]{@italic{I tipi come giudizi.}} Da un predicato che risponde sì o no a
         un'affermazione che si controlla prima di eseguire.}
   @item{15. @italic{Proposizioni come tipi.} Tipi che dipendono da valori; una dimostrazione è
         un programma.}
@@ -116,3 +116,4 @@ dice.
 @include-section["11-cambiare.scrbl"]
 @include-section["12-altrove.scrbl"]
 @include-section["13-registri.scrbl"]
+@include-section["14-giudizi.scrbl"]
