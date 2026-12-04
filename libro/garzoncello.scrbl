@@ -86,7 +86,7 @@ I capitoli si scrivono uno alla volta; quelli senza collegamento devono ancora n
 @bold{VII. Verso bottega}
 
 @itemlist[
-  @item{17. @italic{Il piano.} Un eval puro che calcola un dato, un apply che lo esegue chiedendo
+  @item{17. @seclink["piano"]{@italic{Il piano.}} Un eval puro che calcola un dato, un apply che lo esegue chiedendo
         al mondo: la macchina del capitolo 10, divisa in due.}
   @item{18. @italic{Teoremi su un piano.} Poiché il piano è un dato, se ne dimostrano le
         proprietà prima che parta qualcosa.}
@@ -119,3 +119,4 @@ dice.
 @include-section["14-giudizi.scrbl"]
 @include-section["15-proposizioni.scrbl"]
 @include-section["16-totalita.scrbl"]
+@include-section["17-piano.scrbl"]
