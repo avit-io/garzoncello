@@ -1,0 +1,673 @@
+#+title: 9. Stream
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+A Padova, nella cappella degli Scrovegni, Giotto dipinse la vita di Maria e quella di Cristo in una
+quarantina di riquadri, uno accanto all'altro lungo le pareti. Chi entra non vede una storia che
+scorre: la vede tutta, ferma, e può andare con gli occhi dalla nascita alla morte e tornare indietro.
+Il tempo è stato disteso nello spazio. Nessun riquadro cambia; cambia la posizione di chi guarda.
+
+Ma la parete non fu dipinta così, tutta insieme. L'affresco vuole l'intonaco fresco, e l'intonaco
+asciuga in un giorno: ogni mattina se ne stendeva solo quanto si sarebbe riusciti a dipingere entro
+sera. Quelle porzioni si chiamano /giornate/, e i restauratori le contano ancora, seguendo le
+giunture. Della storia intera c'era il disegno; dell'opera, ogni giorno, soltanto il pezzo che
+serviva.
+
+Questo capitolo tiene insieme le due cose. Tratteremo il tempo come Giotto, distendendolo in una
+sequenza che non cambia; e la costruiremo come i suoi muratori, una giornata alla volta, solo quando
+qualcuno guarda.
+
+* Il tempo disteso
+
+Il conto in banca del capitolo scorso aveva un saldo che cambiava. Si può raccontare la stessa
+vicenda senza che niente cambi: invece del saldo /di adesso/, si considera la fila di tutti i saldi,
+uno per ogni momento.
+
+#+begin_src elisp
+(defun balances (start withdrawals)
+  (if (null withdrawals)
+      (list start)
+    (cons start
+          (balances (- start (car withdrawals))
+                    (cdr withdrawals)))))
+(balances 100 '(25 25 15))
+#+end_src
+
+#+RESULTS:
+: balances
+: (100 75 50 35)
+
+Sono gli stessi numeri che il conto restituiva, prelievo dopo prelievo. Ma qui non c'è nessun =setq=,
+e =balances= è una funzione nel senso della matematica: stessi prelievi, stessa storia, sempre. Il
+tempo non è sparito. Si è trasferito dalla macchina al dato: ciò che là era «prima» e «dopo», qui è
+«più a sinistra» e «più a destra» in una lista.
+
+È un modo di pensare vecchio quanto la fisica, che di una palla lanciata non descrive la posizione
+che cambia, ma la traiettoria, tutta insieme, come una curva. Promette di ridarci ciò che
+l'assegnamento aveva tolto. Ha un solo difetto, ed è serio: con le liste costa troppo.
+
+* Il prezzo delle liste
+
+Al capitolo 5 abbiamo composto filiere di gesti, e si era avvertito che fra un gesto e l'altro si
+costruisce ogni volta una lista intera. Misuriamo. Ci serve un predicato che riconosca i numeri
+primi, e, con l'attrezzo del capitolo scorso, un contatore di quante volte lo si interroga.
+
+#+begin_src elisp
+(defun prime-p (n)
+  (and (> n 1)
+       (named-let try ((d 2))
+         (cond ((> (square d) n) t)
+               ((= 0 (% n d)) nil)
+               (t (try (+ d 1)))))))
+(defvar prime-tests 0)
+(defun counted-prime-p (n)
+  (setq prime-tests (+ prime-tests 1))
+  (prime-p n))
+#+end_src
+
+#+RESULTS:
+: prime-p
+: prime-tests
+: counted-prime-p
+
+Ora una domanda modesta: qual è il secondo numero primo dopo diecimila? Le nostre =g-filter= ed
+=enumerate-interval= del capitolo 5, con novantamila numeri, sbatterebbero contro la pila; usiamo le
+loro sorelle di Emacs, =seq-filter= e =number-sequence=, che fanno lo stesso lavoro con un ciclo.
+
+#+begin_src elisp
+(car (cdr (seq-filter #'counted-prime-p
+                      (number-sequence 10000 100000))))
+prime-tests
+#+end_src
+
+#+RESULTS:
+: 10009
+: 90001
+
+La risposta è giusta, e per averla sono stati enumerati novantamila numeri e interrogati tutti, uno
+per uno. Ne servivano dieci: da 10000 a 10009. Il garzone che enumera ha riempito il magazzino prima
+che quello al setaccio toccasse il primo pezzo, e il setaccio ha vagliato tutto prima che qualcuno
+dicesse che di pezzi ne bastavano due.
+
+Non è un difetto della filiera, che è chiara e resta chiara. È un difetto dell'ordine in cui il
+lavoro viene fatto. Bisogna che ogni pezzo percorra tutta la strada prima che parta il successivo, e
+che non parta se nessuno lo chiede.
+
+* Rimandare
+
+Ci serve un modo di dire: questo calcolo non farlo adesso. Lo abbiamo dal capitolo 3, e non ce
+n'eravamo accorti.
+
+#+begin_src elisp
+(defvar later (lambda () (/ 1 0)))
+#+end_src
+
+#+RESULTS:
+: later
+
+Nessun errore. La divisione per zero è lì, scritta, ma sta nel corpo di una =lambda=, e il corpo di una
+=lambda= non viene valutato finché qualcuno non la applica. Una procedura senza parametri è un calcolo
+messo in un cassetto. Per tirarlo fuori la si chiama.
+
+#+begin_src elisp
+(defvar a-promise (lambda () (+ 2 3)))
+(functionp a-promise)
+(funcall a-promise)
+(funcall later)
+#+end_src
+
+#+RESULTS:
+: a-promise
+: t
+: 5
+: *** Eval error ***  Arithmetic error
+
+Al capitolo 6 avevamo una coppia di attrezzi, =quote= che ferma un'espressione ed =eval= che la fa
+ripartire. Questa è una coppia sorella: avvolgere in una =lambda= ferma un calcolo, applicarla (con
+=funcall=, in Emacs Lisp) lo fa ripartire. Là si rimandava per poter guardare dentro; qui si rimanda
+per non fare un lavoro che forse nessuno vorrà. Un calcolo avvolto così lo chiameremo /promessa/.
+
+* Una lista con il resto promesso
+
+Uno /stream/ è una lista in cui il resto non c'è ancora: al suo posto c'è la promessa di calcolarlo.
+Il primo elemento è lì, subito; per avere gli altri bisogna chiedere.
+
+#+begin_src elisp
+(defun stream-car (s) (car s))
+(defun stream-cdr (s) (funcall (cdr s)))
+(defun stream-null-p (s) (null s))
+#+end_src
+
+#+RESULTS:
+: stream-car
+: stream-cdr
+: stream-null-p
+
+=stream-cdr= ha un =funcall= dove =cdr= non ne aveva: prende la promessa, e la chiama. Tutta la
+differenza fra liste e stream sta in quel =funcall=, e nella =lambda= che gli corrisponde quando lo
+stream si costruisce. (In Racket, dove una procedura si chiama mettendola in testa a una parentesi,
+la differenza è una parentesi in più: =((cdr s))=.)
+
+#+begin_src elisp
+(defun stream-interval (low high)
+  (if (> low high)
+      nil
+    (cons low
+          (lambda () (stream-interval (+ low 1) high)))))
+(defvar some-numbers (stream-interval 10000 100000))
+(car some-numbers)
+(functionp (cdr some-numbers))
+#+end_src
+
+#+RESULTS:
+: stream-interval
+: some-numbers
+: 10000
+: t
+
+Si confronti con =enumerate-interval=: è la stessa procedura, con una =lambda= davanti alla chiamata
+ricorsiva. E si guardi che cosa c'è nella coppia: un numero, e una procedura. Dei novantamila elementi
+ne esiste uno. Gli altri sono un'intenzione.
+
+I gesti della filiera si riscrivono allo stesso modo, ciascuno uguale al suo gemello sulle liste salvo
+quella =lambda=. Due sono scritti con =named-let=, e non per eleganza: quando il setaccio scarta un
+elemento passa subito al successivo, e fra un primo e l'altro gli scarti possono essere molti; senza
+=named-let= ogni scarto sarebbe un piano in più sulla pila di Emacs Lisp. In Racket non servirebbe.
+
+#+begin_src elisp
+(defun stream-map (f s)
+  (if (stream-null-p s)
+      nil
+    (cons (funcall f (stream-car s))
+          (lambda () (stream-map f (stream-cdr s))))))
+(defun stream-filter (keep-p s)
+  (named-let next ((s s))
+    (cond ((stream-null-p s) nil)
+          ((funcall keep-p (stream-car s))
+           (cons (stream-car s)
+                 (lambda () (stream-filter keep-p (stream-cdr s)))))
+          (t (next (stream-cdr s))))))
+(defun stream-ref (s n)
+  (named-let next ((s s) (n n))
+    (if (= n 0)
+        (stream-car s)
+      (next (stream-cdr s) (- n 1)))))
+#+end_src
+
+#+RESULTS:
+: stream-map
+: stream-filter
+: stream-ref
+
+E una procedura per guardare: i primi /n/ elementi di uno stream, come lista. (Il caso =(= n 1)= serve
+a non chiedere allo stream un elemento più del necessario. E il nome: =take= Emacs lo ha già, per le
+liste.)
+
+#+begin_src elisp
+(defun stream-take (s n)
+  (cond ((= n 0) nil)
+        ((stream-null-p s) nil)
+        ((= n 1) (list (stream-car s)))
+        (t (cons (stream-car s)
+                 (stream-take (stream-cdr s) (- n 1))))))
+(stream-take (stream-map #'square (stream-interval 1 1000000)) 5)
+#+end_src
+
+#+RESULTS:
+: stream-take
+: (1 4 9 16 25)
+
+Ora la domanda di prima, con il contatore azzerato.
+
+#+begin_src elisp
+(setq prime-tests 0)
+(stream-car
+ (stream-cdr
+  (stream-filter #'counted-prime-p
+                 (stream-interval 10000 100000))))
+prime-tests
+#+end_src
+
+#+RESULTS:
+: 0
+: 10009
+: 10
+
+Dieci interrogazioni invece di novantamila e una. Il programma si legge come quello sulle liste:
+enumera, setaccia, prendi il secondo. Ma il lavoro è avvenuto nell'ordine opposto. Chi sta in fondo ha
+chiesto un elemento; il setaccio, per darglielo, ne ha chiesto uno all'enumeratore, e poi un altro,
+finché non ne è passato uno buono. Nessuno ha fatto niente che non gli fosse stato chiesto. È la
+giornata dell'affresco: si stende l'intonaco che serve oggi.
+
+* Senza fine
+
+Se il resto è solo promesso, non c'è ragione che debba finire.
+
+#+begin_src elisp
+(defun integers-from (n)
+  (cons n (lambda () (integers-from (+ n 1)))))
+(defvar naturals (integers-from 0))
+(stream-take naturals 10)
+(stream-ref naturals 5000)
+#+end_src
+
+#+RESULTS:
+: integers-from
+: naturals
+: (0 1 2 3 4 5 6 7 8 9)
+: 5000
+
+=integers-from= è una ricorsione senza caso base: non si ferma mai, e non c'è niente che la fermi.
+Scritta con le liste girerebbe per sempre (in Emacs Lisp, a dire il vero, si fermerebbe presto, contro
+il soffitto della pila). Qui torna subito, perché la chiamata a sé stessa sta in un cassetto.
+=naturals= è, a tutti gli effetti, la sequenza di tutti i numeri naturali: un oggetto infinito, tenuto
+in una coppia.
+
+E sugli stream infiniti i gesti funzionano come sugli altri.
+
+#+begin_src elisp
+(defvar primes (stream-filter #'prime-p (integers-from 2)))
+(stream-take primes 12)
+(stream-ref primes 1000)
+#+end_src
+
+#+RESULTS:
+: primes
+: (2 3 5 7 11 13 17 19 23 29 31 37)
+: 7927
+
+=primes= è lo stream di tutti i numeri primi. Non abbiamo dovuto decidere in anticipo quanti ce ne
+servissero: abbiamo descritto la sequenza, e poi ne abbiamo preso quanto volevamo. Chi produce e chi
+consuma non hanno dovuto accordarsi su dove fermarsi, e questa è una libertà che le liste non danno.
+
+I conigli di Leonardo, tutti:
+
+#+begin_src elisp
+(defun fib-from (a b)
+  (cons a (lambda () (fib-from b (+ a b)))))
+(stream-take (fib-from 0 1) 15)
+#+end_src
+
+#+RESULTS:
+: fib-from
+: (0 1 1 2 3 5 8 13 21 34 55 89 144 233 377)
+
+E un procedimento che ha ventidue secoli. Eratostene, bibliotecario ad Alessandria e primo a misurare
+la circonferenza della Terra, trovava i numeri primi così: si scrivono i numeri da 2 in poi; il primo è
+primo, e si cancellano tutti i suoi multipli; il primo dei rimasti è primo, e si cancellano i suoi
+multipli; e avanti. Da allora lo si chiama /crivello/, che è il setaccio del capitolo 5 con il nome
+antico.
+
+#+begin_src elisp
+(defun sieve (s)
+  (cons (stream-car s)
+        (lambda ()
+          (sieve (stream-filter
+                  (lambda (x)
+                    (not (= 0 (% x (stream-car s)))))
+                  (stream-cdr s))))))
+(stream-take (sieve (integers-from 2)) 12)
+#+end_src
+
+#+RESULTS:
+: sieve
+: (2 3 5 7 11 13 17 19 23 29 31 37)
+
+Ogni primo trovato aggiunge un setaccio in fondo alla filiera, e la filiera si allunga da sé man mano
+che si procede. Eratostene lavorava su una tavoletta, e doveva decidere prima fin dove scrivere. Noi
+no. In Racket lo stesso crivello, con le parentesi in più al posto dei =funcall=:
+
+#+begin_src racket
+(define (stream-car s) (car s))
+(define (stream-cdr s) ((cdr s)))
+(define (integers-from n)
+  (cons n (lambda () (integers-from (+ n 1)))))
+(define (stream-filter keep? s)
+  (cond [(null? s) '()]
+        [(keep? (stream-car s))
+         (cons (stream-car s) (lambda () (stream-filter keep? (stream-cdr s))))]
+        [else (stream-filter keep? (stream-cdr s))]))
+(define (take s n)
+  (if (= n 0) '() (cons (stream-car s) (if (= n 1) '() (take (stream-cdr s) (- n 1))))))
+(define (sieve s)
+  (cons (stream-car s)
+        (lambda ()
+          (sieve (stream-filter (lambda (x) (not (= 0 (remainder x (stream-car s)))))
+                                (stream-cdr s))))))
+(take (sieve (integers-from 2)) 12)
+#+end_src
+
+#+RESULTS:
+: (2 3 5 7 11 13 17 19 23 29 31 37)
+
+* Il conto, senza pentimenti
+
+Torniamo al punto di partenza con gli attrezzi nuovi. La storia di un conto è uno stream di saldi,
+calcolato da uno stream di prelievi.
+
+#+begin_src elisp
+(defun stream-balances (balance withdrawals)
+  (cons balance
+        (lambda ()
+          (stream-balances (- balance (stream-car withdrawals))
+                           (stream-cdr withdrawals)))))
+(stream-take (stream-balances 100 (integers-from 1)) 8)
+#+end_src
+
+#+RESULTS:
+: stream-balances
+: (100 99 97 94 90 85 79 72)
+
+I prelievi qui sono 1, 2, 3 e così via, senza fine; potrebbero essere ciò che un utente batte alla
+tastiera, che è uno stream anche quello, di cui non si conosce il seguito. Il conto risponde a
+ciascuno con un saldo, come quello del capitolo 8. Ma non c'è stato né un =setq=, né un posto che cambia
+valore, né una distinzione fra Anna e Carla di cui preoccuparsi. Chi ha il vecchio stream ha ancora,
+intatta, tutta la storia.
+
+Lo stesso comportamento, visto da due parti. Da dentro, un oggetto con uno stato che cambia; da fuori
+e da lontano, una funzione fra due sequenze che non cambiano. Nessuna delle due descrizioni è quella
+vera. Sono due modi di mettere il tempo: nella macchina, o nel dato.
+
+* Ricordare
+
+Le nostre promesse hanno un difetto: ogni volta che le si chiama, rifanno il calcolo.
+
+#+begin_src elisp
+(defvar computed-count 0)
+(defvar slow-answer
+  (lambda ()
+    (setq computed-count (+ computed-count 1))
+    (* 6 7)))
+(funcall slow-answer)
+(funcall slow-answer)
+computed-count
+#+end_src
+
+#+RESULTS:
+: computed-count
+: slow-answer
+: 42
+: 42
+: 2
+
+Per uno stream che si percorre una volta sola non importa. Ma se lo si percorre due volte, o se uno
+stream è definito a partire da sé stesso, il lavoro si moltiplica. Il rimedio è che una promessa,
+mantenuta una volta, ricordi il risultato.
+
+#+begin_src elisp
+(defun memo (thunk)
+  (let ((done nil)
+        (value nil))
+    (lambda ()
+      (if done
+          value
+        (setq value (funcall thunk)
+              done t)
+        value))))
+(setq computed-count 0)
+(defvar fast-answer (memo slow-answer))
+(funcall fast-answer)
+(funcall fast-answer)
+computed-count
+#+end_src
+
+#+RESULTS:
+: memo
+: 0
+: fast-answer
+: 42
+: 42
+: 1
+
+(Un =setq= può assegnare più nomi in fila, a coppie. E il ramo «altrimenti» dell'=if= è un =progn=
+sottinteso: due espressioni, e vale l'ultima.)
+
+Qui c'è una cosa da guardare bene. =memo= usa =setq=: è olio, non affresco. Eppure chi sta fuori non
+può accorgersene. =(funcall fast-answer)= risponde 42 la prima volta, la seconda e la centesima;
+l'unica differenza è quanto ci mette. È un pentimento che nessun raggio rivela. L'assegnamento fa
+danni quando lo si può /osservare/; chiuso dentro una barriera che lo nasconde del tutto, è soltanto un
+modo di risparmiare fatica.
+
+Scheme offre tutto questo già fatto. Ha una forma speciale, =delay=, che avvolge un'espressione in una
+promessa con la memoria, e una procedura, =force=, che la riscuote; SICP vi costruisce sopra
+=cons-stream=, che è il nostro =cons= con la =lambda= sottintesa. Racket le ha in una libreria:
+
+#+begin_src racket
+(require racket/promise)
+(define calls 0)
+(define p (delay (set! calls (+ calls 1)) 42))
+(force p)
+(force p)
+calls
+#+end_src
+
+#+RESULTS:
+: 42
+: 42
+: 1
+
+Emacs anche, e con nomi suoi: =thunk-delay= e =thunk-force=, nella libreria =thunk=. (/Thunk/ è la
+parola con cui gli informatici chiamano da sessant'anni una procedura senza argomenti che aspetta di
+essere chiamata: il nostro cassetto.)
+
+#+begin_src elisp
+(require 'thunk)
+(setq computed-count 0)
+(let ((p (thunk-delay (progn (setq computed-count (+ computed-count 1)) 42))))
+  (list (thunk-force p) (thunk-force p) computed-count))
+#+end_src
+
+#+RESULTS:
+: thunk
+: 0
+: (42 42 1)
+
+Noi abbiamo scritto la =lambda= a mano ogni volta, perché si vedesse che sotto non c'è altro.
+
+* Dove le due vie litigano
+
+Sarebbe bello tenere tutto: gli stream per l'eleganza, l'assegnamento per la comodità. Si può, ma
+stanno male insieme. Ecco uno stream il cui gesto, di nascosto, conta.
+
+#+begin_src elisp
+(defvar seen-count 0)
+(defvar noisy
+  (stream-map (lambda (x) (setq seen-count (+ seen-count 1)) x)
+              (integers-from 0)))
+seen-count
+(stream-take noisy 5)
+seen-count
+(stream-take noisy 5)
+seen-count
+#+end_src
+
+#+RESULTS:
+: seen-count
+: noisy
+: 1
+: (0 1 2 3 4)
+: 5
+: (0 1 2 3 4)
+: 9
+
+Uno, cinque, nove. Per prevedere questi numeri bisogna sapere che =stream-map= calcola subito il primo
+elemento e rimanda gli altri; che =stream-take= ne riscuote quattro; che senza memoria la seconda
+passata li rifà. In altre parole bisogna conoscere, di ogni procedura, /quando/ fa ciò che fa. Era
+esattamente ciò che volevamo non dover sapere.
+
+In un mondo dove i calcoli avvengono quando capita, un effetto avviene quando capita. Per questo i
+linguaggi che rimandano tutto, per principio, hanno finito per vietare gli effetti, per principio: non
+per rigore, ma perché non c'era altro modo di capirci qualcosa.
+
+* In controluce: chi decide quando
+
+Questo capitolo non ha aggiunto niente alla macchina. Ha usato una proprietà che c'era dal capitolo 3:
+*eval*, davanti a una =lambda=, non ne valuta il corpo. Tutti gli stream stanno in quella riga.
+
+Ma ha messo in luce una cosa che finora era rimasta sullo sfondo: /chi decide quando un calcolo
+avviene/. La regola di eval dice «si valutano tutte le parti, poi si applica»: subito, tutte. Le
+eccezioni sono le forme speciali. =if= valuta un ramo solo. =lambda= non valuta il corpo. =quote= non
+valuta niente. Le forme speciali sono, né più né meno, i punti in cui il linguaggio decide del tempo.
+
+Per questo un =cons-stream= che nasconda la =lambda= non si può scrivere come procedura: una procedura
+riceverebbe il resto dello stream già calcolato. È l'esercizio 4 del primo capitolo, quello di
+=new-if=, che ritorna. Allora sembrava una pignoleria. Era la prima apparizione di questo capitolo.
+
+Come procedura no; ma come macro sì. Il capitolo 6 lo aveva annunciato: una macro riceve il pezzo di
+programma /prima/ che venga valutato, e restituisce un altro pezzo di programma. Questa riceve =a= e
+=b=, e restituisce il =cons= con la =lambda= intorno a =b=, scritto con le liste del capitolo 6:
+
+#+begin_src elisp
+(defmacro cons-stream (a b)
+  (list 'cons a (list 'lambda nil b)))
+(macroexpand '(cons-stream n (integers-from (+ n 1))))
+(defun integers-from (n)
+  (cons-stream n (integers-from (+ n 1))))
+(stream-take (integers-from 7) 3)
+#+end_src
+
+#+RESULTS:
+: cons-stream
+: (cons n (lambda nil (integers-from (+ n 1))))
+: integers-from
+: (7 8 9)
+
+Quattro righe, e una forma speciale nuova che decide del tempo. In Scheme =cons-stream= è stata scritta
+da chi ha fatto il linguaggio; in un Lisp con le macro, chiunque può scriverla. (In Racket si può
+altrettanto, con le sue macro; in Emacs Lisp è il modo in cui sono fatte buona parte delle forme che si
+usano ogni giorno.)
+
+E si ricordi, sempre dal primo capitolo, l'altra strada che avevamo intravisto e lasciato: l'/ordine
+normale/, in cui gli argomenti non si valutano prima di applicare, ma soltanto quando servono. Uno
+stream è l'ordine normale applicato a un argomento solo, il secondo di =cons=, e ottenuto a mano.
+Viene da chiedersi che cosa succederebbe se fosse la macchina a farlo, sempre, per tutti gli argomenti.
+Basterebbe cambiare una cosa in *apply*: invece di ricevere i valori degli argomenti, ricevere le
+promesse. Ogni lista sarebbe uno stream senza che nessuno scriva una =lambda=, e =new-if=
+funzionerebbe.
+
+È ciò che faremo al capitolo 11, e sarà una modifica di poche righe. Per poterla fare bisogna però
+avere la macchina fra le mani, e scritta da noi. Ne abbiamo ormai tutti i pezzi: il =mapcar= sugli
+argomenti, lo scheletro di =g-calc=, i cartigli, il registro dei nomi. Il prossimo capitolo li monta.
+
+* Altrove
+
+*Python* ha gli stream nel linguaggio, sotto il nome di generatori.
+
+#+begin_example
+def integers_from(n):
+    while True:
+        yield n
+        n += 1
+
+from itertools import islice
+list(islice(integers_from(0), 10))     # [0, 1, ..., 9]
+#+end_example
+
+=yield= consegna un elemento e mette la funzione in pausa finché non le si chiede il successivo: è la
+nostra promessa, con una sintassi. C'è però una differenza che il capitolo 8 permette di dire con
+esattezza. Un generatore è un oggetto con uno stato: ogni elemento chiesto lo consuma, e chi lo
+percorre una seconda volta lo trova vuoto. I nostri stream sono valori: si possono percorrere quante
+volte si vuole, e due parti del programma possono tenerne lo stesso senza disturbarsi. Il generatore è
+lo stream dipinto a olio.
+
+Emacs ha anche i generatori di Python, in una sua libreria, =generator=, e li si riconosce subito:
+
+#+begin_src elisp
+(iter-defun naturals-generator ()
+  (let ((n 0))
+    (while t
+      (iter-yield n)
+      (setq n (+ n 1)))))
+(let ((g (naturals-generator)))
+  (list (iter-next g) (iter-next g) (iter-next g)))
+(list (stream-take naturals 3) (stream-take naturals 3))
+#+end_src
+
+#+RESULTS:
+: naturals-generator
+: (0 1 2)
+: ((0 1 2) (0 1 2))
+
+Lo stesso generatore, chiamato tre volte, dà tre numeri diversi: è un conto in banca. Lo stream
+=naturals=, guardato due volte, dà due volte la stessa cosa: è una parete di Giotto.
+
+*La shell.* Le pipe di Unix, che al capitolo 5 somigliavano alle filiere di liste, in realtà sono
+stream.
+
+#+begin_example
+yes | head -3
+#+end_example
+
+=yes= scrive «y» all'infinito; =head= ne legge tre righe e chiude; e tutto si ferma, perché nessuno
+chiede più niente. Chi ha progettato le pipe aveva capito che il consumatore deve poter comandare.
+
+*Haskell* è il linguaggio in cui tutto questo non è una tecnica ma la regola: ogni argomento è una
+promessa, ogni lista è uno stream.
+
+#+begin_example
+take 10 [0..]                          -- [0,1,2,3,4,5,6,7,8,9]
+primes = sieve [2..]
+  where sieve (p:xs) = p : sieve [x | x <- xs, x `mod` p /= 0]
+#+end_example
+
+È il crivello di poco fa, senza una sola =lambda= di servizio. Ed è, per la ragione detta nel paragrafo
+sui litigi, un linguaggio senza assegnamento.
+
+* Alla prova
+
+1. Senza provarlo: quante volte viene chiamato =prime-p= per calcolare =(stream-ref primes 3)=? Poi lo si
+   verifichi con il contatore.
+
+2. Si scriva =add-streams=, che dati due stream ne restituisce uno con le somme elemento per elemento.
+   Poi si consideri questa definizione, in cui uno stream compare nella propria definizione:
+
+   #+begin_src elisp :eval no
+   (defvar ones (cons 1 (lambda () ones)))
+   #+end_src
+
+   Che cos'è =ones=? Usando =ones= e =add-streams=, si definisca lo stream dei naturali senza
+   =integers-from=.
+
+3. Si scriva =partial-sums=, che dato uno stream /s/ restituisce lo stream /s₀/, /s₀/ + /s₁/, /s₀/ +
+   /s₁/ + /s₂/, … Lo si applichi alla serie di Leibniz del capitolo 3 e si guardi quanto lentamente si
+   avvicina a π.
+
+4. La radice quadrata del primo capitolo procedeva per tentativi. Si scriva =sqrt-stream=, lo stream di
+   tutti i tentativi successivi per la radice di /x/, usando =improve=. Poi =stream-limit=, che percorre
+   uno stream finché due elementi consecutivi distano meno di una tolleranza, e restituisce il
+   secondo. Che cosa si è separato, rispetto a =sqrt-iter=? (In Emacs Lisp =stream-limit= va scritta con
+   =named-let=: perché?)
+
+5. Si riscrivano =stream-interval= e =stream-map= in modo che le promesse abbiano memoria, usando =memo=,
+   oppure =cons-stream= con =thunk-delay= al posto della =lambda=. Poi si rifaccia l'esperimento di
+   =noisy=: che numeri escono ora?
+
+6. Si spieghi con il modello ad ambienti perché =cons-stream= non può essere una procedura. Che cosa
+   succederebbe a =(defun integers-from (n) (cons-stream n (integers-from (+ n 1))))= se lo fosse? E
+   in Emacs Lisp, in quanto tempo ce ne si accorgerebbe?
+
+7. Chi conosce Python scriva un generatore dei naturali, ne prenda i primi cinque due volte di seguito
+   dallo stesso oggetto, e confronti con =(stream-take naturals 5)= valutato due volte. Poi faccia lo
+   stesso con =naturals-generator=.
+
+Gli esercizi 2, 3 e 4 vengono da SICP (3.53–3.55, 3.63–3.64).
+
+* Fine della terza parte
+:PROPERTIES:
+:UNNUMBERED: t
+:END:
+
+Abbiamo fatto entrare il tempo due volte. La prima dalla porta dell'assegnamento, come cosa che accade
+alla macchina; la seconda dalla finestra, come posizione in una sequenza. La prima via è comoda e si
+paga in chiarezza. La seconda è chiara e chiede disciplina. Nessuno ha ancora trovato il modo di avere
+tutte e due le cose senza residui, e buona parte della storia dei linguaggi di programmazione è la
+storia dei tentativi.
+
+Per tutto questo tempo le due regole, eval e apply, sono rimaste sullo sfondo, nominate in fondo a ogni
+capitolo come si nomina un parente lontano. Le abbiamo eseguite con la matita, viste in faccia al
+prompt, imitate in sette righe. È ora di scriverle.
+
+/I capitoli dal 10 in poi, la macchina, i tipi e bottega, sono ancora nell'edizione in Racket, sul
+ramo principale; questa edizione li raggiungerà./
+
+← [[file:README.org][Torna all'indice]]

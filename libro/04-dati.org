@@ -1,0 +1,445 @@
+#+title: 4. Che cos'è un dato
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Una tavola dipinta del Trecento è fatta a strati. Sotto c'è il legno, stagionato e piallato. Sul
+legno una tela incollata, perché le commessure non si aprano. Sulla tela il gesso grosso, poi il
+gesso sottile, steso in molte mani e raschiato finché è liscio come avorio. Solo allora arriva il
+pittore, e il pittore lavora sul gesso: del legno non sa niente e non deve sapere niente. Se il
+legnaiolo cambia essenza, il dipinto non se ne accorge.
+
+Chi ha preparato ogni strato lo ha consegnato finito a quello che veniva dopo, e in questo modo
+un'opera troppo grande per una testa sola è diventata una fila di lavori che una testa può tenere.
+Con le procedure lo abbiamo già fatto: chi usa =square-root= non guarda dentro =fixed-point=. In
+questo capitolo lo facciamo con i dati, e lungo la strada ci toccherà rispondere a una domanda che
+pare oziosa: che cosa sia, alla fine, un dato.
+
+* Numeri che vanno in due
+
+Una frazione è fatta di due numeri che non hanno senso separati. Se volessimo sommare frazioni con
+ciò che sappiamo, dovremmo portare in giro numeratori e denominatori sciolti, quattro argomenti per
+una somma, e ricordarci noi quali vanno insieme. Diventerebbe presto illeggibile.
+
+Al capitolo 1 si è visto che Emacs Lisp le frazioni non le ha: un terzo, fra interi, fa zero.
+Racket sì. Questo capitolo le costruisce, e in Emacs Lisp non è un esercizio come smontare un
+orologio per vedere com'è fatto: è fabbricare un attrezzo che manca.
+
+Cominciamo dalla fine. Facciamo finta di avere già tre procedure, senza chiederci come siano
+scritte:
+
+- =(make-rat n d)= costruisce la frazione con numeratore =n= e denominatore =d=;
+- =(numer x)= restituisce il numeratore della frazione =x=;
+- =(denom x)= ne restituisce il denominatore.
+
+La prima si chiama /costruttore/, le altre due /selettori/. Con queste, le regole delle frazioni
+imparate a scuola si trascrivono.
+
+#+begin_src elisp
+(defun add-rat (x y)
+  (make-rat (+ (* (numer x) (denom y))
+               (* (numer y) (denom x)))
+            (* (denom x) (denom y))))
+(defun mul-rat (x y)
+  (make-rat (* (numer x) (numer y))
+            (* (denom x) (denom y))))
+(defun equal-rat-p (x y)
+  (= (* (numer x) (denom y))
+     (* (numer y) (denom x))))
+#+end_src
+
+#+RESULTS:
+: add-rat
+: mul-rat
+: equal-rat-p
+
+Emacs le ha accettate, benché =make-rat= non esista ancora: un nome viene cercato quando serve, non
+quando lo si scrive. (Il compilatore di Emacs, se gli si desse questo file, avvertirebbe che
+=make-rat= non è definita da nessuna parte: un avviso, non un divieto.) Abbiamo programmato con dei
+desideri. È un modo di lavorare serio, e forse il più utile che questo libro possa insegnare:
+scrivere prima la parte alta, usando gli attrezzi che si vorrebbero avere, e fabbricarli dopo. Chi
+comincia dal basso fabbrica spesso attrezzi che poi non servono.
+
+* La colla
+
+Ora i desideri vanno esauditi, e per farlo serve qualcosa che tenga insieme due valori. Il
+linguaggio offre una colla sola.
+
+#+begin_src elisp
+(defvar a-pair (cons 1 2))
+a-pair
+(car a-pair)
+(cdr a-pair)
+#+end_src
+
+#+RESULTS:
+: a-pair
+: (1 . 2)
+: 1
+: 2
+
+=cons= costruisce una /coppia/; =car= ne restituisce la prima metà, =cdr= la seconda. La coppia si
+scrive con un punto in mezzo. In Racket è lo stesso, parola per parola:
+
+#+begin_src racket
+(define p (cons 1 2))
+p
+(car p)
+(cdr p)
+#+end_src
+
+#+RESULTS:
+: (1 . 2)
+: 1
+: 2
+
+(Al prompt, Racket antepone alle coppie un apostrofo, ='(1 . 2)=. In queste pagine gli abbiamo
+chiesto di non farlo: l'apostrofo ha un significato, e lo incontreremo al capitolo 6. Emacs Lisp
+scrive le coppie come le scriveva il Lisp del 1958.)
+
+I due nomi sono un fossile. Sull'IBM 704, la macchina su cui Lisp nacque nel 1958, una parola di
+memoria aveva una parte detta /address/ e una detta /decrement/: =car= era «Contents of the Address
+part of Register», =cdr= «Contents of the Decrement part of Register». La macchina è al museo da più
+di mezzo secolo; i nomi sono rimasti, come certe vie che si chiamano ancora dal mestiere che non vi
+si fa più. =cdr= si pronuncia, più o meno, «cùder».
+
+Una coppia è un valore come gli altri: ha un nome, si passa, si restituisce. E può stare dentro
+un'altra coppia.
+
+#+begin_src elisp
+(defvar nested-pairs (cons (cons 1 2) (cons 3 4)))
+nested-pairs
+(car (car nested-pairs))
+(cdr (car nested-pairs))
+(car (cdr nested-pairs))
+#+end_src
+
+#+RESULTS:
+: nested-pairs
+: ((1 . 2) 3 . 4)
+: 1
+: 2
+: 3
+
+Questo è tutto. Con una colla che attacca due cose, e la possibilità che una delle due sia a sua
+volta un incollaggio, si costruisce qualunque struttura: lo vedremo dal prossimo capitolo in poi.
+Per ora ci basta una coppia sola.
+
+Una differenza fra i due Lisp, piccola ma da sapere: a =car= e =cdr= di qualcosa che non è una
+coppia, Racket risponde con un errore, Emacs Lisp con un errore anche lui, tranne che per =nil=, di
+cui =car= e =cdr= sono =nil=.
+
+#+begin_src elisp
+(car nil)
+(car 5)
+#+end_src
+
+#+RESULTS:
+: nil
+: *** Eval error ***  Wrong type argument: listp, 5
+
+#+begin_src racket
+(car null)
+#+end_src
+
+#+RESULTS:
+: car: contract violation
+:   expected: pair?
+:   given: ()
+
+È un'indulgenza che viene dal Lisp antico, e che il capitolo 5 mostrerà comoda. Racket ha scelto la
+severità.
+
+* I desideri esauditi
+
+#+begin_src elisp
+(defun make-rat (n d) (cons n d))
+(defun numer (x) (car x))
+(defun denom (x) (cdr x))
+#+end_src
+
+#+RESULTS:
+: make-rat
+: numer
+: denom
+
+#+begin_src elisp
+(defvar one-half (make-rat 1 2))
+(defvar one-third (make-rat 1 3))
+(add-rat one-half one-third)
+(mul-rat one-half one-third)
+(equal-rat-p (make-rat 2 4) one-half)
+#+end_src
+
+#+RESULTS:
+: one-half
+: one-third
+: (5 . 6)
+: (1 . 6)
+: t
+
+Cinque sesti, un sesto. Funziona al primo colpo, perché la parte difficile era già scritta e non
+sapeva niente delle coppie. Emacs Lisp ora ha le frazioni esatte, quelle che Racket aveva dalla
+nascita: =(5 . 6)= è cinque sesti, senza nessun errore di arrotondamento.
+
+C'è però un'imperfezione.
+
+#+begin_src elisp
+(add-rat one-third one-third)
+#+end_src
+
+#+RESULTS:
+: (6 . 9)
+
+Sei noni sono due terzi, ma non ridotti. Il rimedio è dividere numeratore e denominatore per il loro
+massimo comun divisore, e quello lo abbiamo dal capitolo 2: Euclide torna utile dopo ventitré secoli
+e due capitoli.
+
+#+begin_src elisp
+(defun make-rat (n d)
+  (let ((g (euclid n d)))
+    (cons (/ n g) (/ d g))))
+(add-rat one-third one-third)
+#+end_src
+
+#+RESULTS:
+: make-rat
+: (2 . 3)
+
+(Qui la divisione fra interi di Emacs Lisp è proprio quella che serve: =g= divide esattamente sia
+=n= sia =d=.)
+
+Si guardi che cosa /non/ abbiamo toccato: =add-rat=, =mul-rat=, =equal-rat-p=. Il difetto stava in un
+punto solo, e lì è stato corretto.
+
+* Le barriere
+
+Disegniamo gli strati della nostra tavola.
+
+#+begin_example
+        programmi che usano le frazioni
+  ──────────────────────────────────────────
+        add-rat   mul-rat   equal-rat-p
+  ──────────────────────────────────────────
+        make-rat   numer   denom
+  ──────────────────────────────────────────
+        cons   car   cdr
+  ──────────────────────────────────────────
+        comunque siano fatte le coppie
+#+end_example
+
+Ogni riga orizzontale è una /barriera di astrazione/. Chi sta sopra una riga usa soltanto le
+procedure che stanno immediatamente sotto, e ignora il resto. =add-rat= non chiama mai =car=: chiede
+il numeratore a =numer=, e come =numer= lo trovi non la riguarda.
+
+La disciplina non è imposta da nessuno. Niente ci impedisce di scrivere =(car x)= dentro =add-rat=, e
+funzionerebbe. Ma il giorno in cui cambiassimo idea su come è fatta una frazione dovremmo andare a
+cercare tutti i =car= sparsi per il programma, e chiederci di ciascuno se parla di una frazione o di
+altro.
+
+E cambiare idea capita. Si potrebbe, per esempio, non ridurre la frazione quando la si costruisce,
+ma ogni volta che se ne chiede una parte:
+
+#+begin_src elisp :eval no
+(defun make-rat (n d) (cons n d))
+(defun numer (x)
+  (let ((g (euclid (car x) (cdr x))))
+    (/ (car x) g)))
+(defun denom (x)
+  (let ((g (euclid (car x) (cdr x))))
+    (/ (cdr x) g)))
+#+end_src
+
+Quale delle due convenga dipende dall'uso: se si costruiscono molte frazioni e se ne guardano poche,
+la seconda; altrimenti la prima. Il punto è che la scelta si può rimandare, e disfare. Sopra la
+barriera nessuno se ne accorge, come il pittore non si accorge del legno.
+
+* Che cos'è, allora, un dato
+
+Abbiamo detto che una frazione è «ciò che =make-rat= costruisce e che =numer= e =denom= smontano».
+Ma non tre procedure qualunque vanno bene. Devono mantenere un patto:
+
+#+begin_quote
+se =x= è =(make-rat n d)=, allora =(numer x)= diviso =(denom x)= è uguale a =n= diviso =d=.
+#+end_quote
+
+Tutto qui. Una frazione è qualunque cosa mantenga questo patto, e di che cosa sia fatta, sotto, non
+fa parte della definizione. Un dato è un costruttore, dei selettori, e la legge che li lega.
+
+Si dirà: va bene per le frazioni, che sono costruite sopra le coppie. Ma le coppie, almeno loro,
+saranno una cosa vera, un pezzo di memoria. Vediamo. Qual è il patto delle coppie?
+
+#+begin_quote
+=(car (cons x y))= è =x=, e =(cdr (cons x y))= è =y=.
+#+end_quote
+
+Non chiede altro. E allora ecco tre procedure che lo mantengono. Le chiamiamo con la k, per non
+calpestare quelle vere.
+
+#+begin_src elisp
+(defun kons (x y)
+  (lambda (which)
+    (if (= which 0) x y)))
+(defun kar (z) (funcall z 0))
+(defun kdr (z) (funcall z 1))
+#+end_src
+
+#+RESULTS:
+: kons
+: kar
+: kdr
+
+#+begin_src elisp
+(defvar a-kons (kons 1 2))
+(kar a-kons)
+(kdr a-kons)
+(kar (kdr (kons 1 (kons 2 3))))
+#+end_src
+
+#+RESULTS:
+: a-kons
+: 1
+: 2
+: 2
+
+Conviene fermarsi un momento, perché è uno dei passaggi più strani del libro. Qui non c'è nessuna
+coppia. =kons= restituisce una procedura, una chiusura come quelle del capitolo scorso, che si
+ricorda =x= e =y= perché è nata dove quei nomi avevano un valore. =kar= non apre niente: fa una
+domanda a quella procedura (con =funcall=, perché la procedura sta nel valore di =z=), e la procedura
+risponde. Eppure il patto è mantenuto, e dunque queste /sono/ coppie. Chi sta sopra la barriera non
+ha modo di distinguerle dalle altre, e tutta l'aritmetica delle frazioni vi girerebbe sopra senza
+cambiare una riga.
+
+In Racket lo stesso, con una parola in meno per riga:
+
+#+begin_src racket
+(define (kons x y)
+  (lambda (which)
+    (if (= which 0) x y)))
+(define (kar z) (z 0))
+(define (kdr z) (z 1))
+(kar (kdr (kons 1 (kons 2 3))))
+#+end_src
+
+#+RESULTS:
+: 2
+
+E qui il capitolo 3 torna a farsi sentire: senza =lexical-binding: t= queste coppie di Emacs Lisp non
+funzionerebbero, perché la procedura non si porterebbe dietro né =x= né =y=. Le coppie fatte di
+procedure hanno bisogno delle chiusure; nell'Emacs Lisp di vent'anni fa questo paragrafo non si
+poteva scrivere.
+
+Avevamo cominciato il libro con due generi di cose che parevano ben distinti: i dati, che stanno
+fermi, e le procedure, che fanno. Al capitolo scorso le procedure sono diventate valori da portare
+in giro come dati. Ora i dati si rivelano fabbricabili con sole procedure. Il confine c'è ancora, ma
+è una convenzione nostra, non una proprietà della materia.
+
+Né Emacs né Racket, sia chiaro, costruiscono le coppie così: usano due caselle di memoria, perché
+costa meno. Però potrebbero, e saperlo cambia il modo di guardare a tutto il resto.
+
+* In controluce: niente di nuovo nella macchina
+
+Per introdurre le procedure come valori, al capitolo scorso, abbiamo dovuto dare a *eval* una forma
+speciale in più, =lambda=. Per introdurre i dati non le diamo niente. =cons=, =car= e =cdr= sono
+procedure ordinarie: eval valuta i loro argomenti, *apply* le applica, come fa con =+=. L'intero
+mondo dei dati composti entra nel linguaggio senza che le due regole se ne accorgano.
+
+Ed è per questo che il valutatore, quando lo scriveremo, sarà così corto. Non avrà un capitolo sui
+numeri, uno sulle frazioni, uno sulle liste: avrà le sue due regole, e un elenco di procedure
+primitive ricevute dal basso. Che quelle primitive siano caselle di memoria o chiusure, a lui è
+indifferente: sta sopra la barriera.
+
+C'è di più. Il valutatore stesso dovrà rappresentare delle cose: una procedura con i suoi parametri
+e il suo corpo, un registro di nomi e valori. Le rappresenterà con coppie, e le terrà dietro
+costruttori e selettori esattamente come abbiamo fatto con le frazioni: =make-procedure=,
+=procedure-parameters=, =procedure-body=. Il mestiere di questo capitolo è quello con cui si
+costruisce la macchina.
+
+E una parola che guarda più lontano. «Un dato è ciò che i suoi costruttori introducono, e ciò che se
+ne può fare lo dicono i selettori»: quando, alla fine del percorso, arriveremo ai tipi, ritroveremo
+questa frase quasi identica, con /introduzione/ ed /eliminazione/ al posto di costruttore e
+selettore. Là il patto non sarà più una promessa fra gentiluomini: lo controllerà la macchina. E la
+macchina che lo controllerà, bottega, è scritta in Emacs Lisp: con le stesse coppie di questa
+pagina.
+
+* Altrove
+
+Negli altri linguaggi dichiarare un dato è un costrutto a sé, con la sua sintassi. In Python:
+
+#+begin_example
+class Rat:
+    def __init__(self, n, d):
+        self.numer = n
+        self.denom = d
+
+x = Rat(1, 2)
+x.numer            # 1
+#+end_example
+
+=Rat(1, 2)= è il costruttore, =x.numer= il selettore: le idee sono le stesse. La differenza è che
+qui il selettore /è/ il nome del campo. Chi scrive =x.numer= sa come la frazione è fatta dentro, e
+se un giorno si decidesse di ridurla al momento della lettura bisognerebbe ricorrere a un
+meccanismo apposito, le =property=, per far sembrare un campo ciò che è diventato un calcolo. La
+barriera, in Python, va aggiunta dopo; con costruttore e selettori scritti come procedure c'è dal
+primo giorno.
+
+Anche i due Lisp hanno un costrutto per dichiarare i dati, e nel lavoro di tutti i giorni si usa
+quello. In Racket:
+
+#+begin_src racket :eval no
+(struct rat (numer denom))
+#+end_src
+
+In Emacs Lisp:
+
+#+begin_src elisp :eval no
+(cl-defstruct rat numer denom)
+#+end_src
+
+Ciascuna riga fabbrica da sola un costruttore e due selettori: =rat=, =rat-numer= e =rat-denom= in
+Racket, =make-rat=, =rat-numer= e =rat-denom= in Emacs Lisp (più un predicato, =rat-p=). È
+l'interfaccia che abbiamo scritto a mano. (In Emacs Lisp quella riga ridefinirebbe il nostro
+=make-rat=: per questo qui non la si valuta.) È una comodità sopra un'idea che ora conosciamo, e
+d'ora in poi, vedendola, sapremo che cosa c'è sotto.
+
+Quanto alla coppia nuda, quasi tutti ne hanno una parente: in Python la tupla =(1, 2)=, con =t[0]= e
+=t[1]= al posto di =car= e =cdr=. Ciò che altrove non si trova è l'abitudine di costruirci sopra
+tutto il resto, programmi compresi.
+
+* Alla prova
+
+1. Si scrivano =sub-rat= e =div-rat=. Quante righe sotto la seconda barriera è stato necessario
+   toccare?
+
+2. =(make-rat 1 -2)= dà una frazione con il segno al denominatore. Si corregga =make-rat= in modo
+   che il denominatore sia sempre positivo, e il segno stia al numeratore.
+
+3. Un punto del piano è una coppia di coordinate; un segmento è una coppia di punti. Si scrivano
+   =make-point=, =x-point=, =y-point=, poi =make-segment=, =start-segment=, =end-segment=, e infine
+   =midpoint=, che dato un segmento ne restituisce il punto medio. Si disegnino le barriere. (Il
+   punto medio di due interi, in Emacs Lisp, va calcolato con attenzione: perché?)
+
+4. Si rappresentino i rettangoli con i lati paralleli agli assi, e si scrivano =perimeter= e =area=.
+   Poi si cambi rappresentazione (per esempio: da due vertici opposti a un vertice, una larghezza e
+   un'altezza) senza toccare né =perimeter= né =area=. Se non ci si riesce, la barriera era nel
+   posto sbagliato.
+
+5. Ecco un'altra coppia fatta di procedure, più asciutta di quella del testo.
+
+   #+begin_src elisp :eval no
+   (defun kons (x y)
+     (lambda (m) (funcall m x y)))
+   (defun kar (z)
+     (funcall z (lambda (a b) a)))
+   #+end_src
+
+   Si verifichi con il modello di sostituzione che =(kar (kons 1 2))= vale 1. Poi si scriva =kdr=.
+   Questa è la coppia come la costruì Church, in un calcolo dove non c'era nemmeno =if=. La si
+   scriva anche in Racket, e si contino i =funcall= spariti.
+
+6. Si mostri che una coppia di numeri naturali /a/ e /b/ si può rappresentare con un numero solo,
+   2ᵃ · 3ᵇ, scrivendo =cons=, =car= e =cdr= di conseguenza (con altri nomi). Che cosa garantisce che
+   il patto sia mantenuto? Fino a quali /a/ e /b/ regge in Emacs Lisp, e perché in Racket no?
+
+Gli esercizi 2, 3, 4, 5 e 6 vengono da SICP (2.1–2.5).
+
+→ [[file:05-liste.org][5. Liste e sequenze]]

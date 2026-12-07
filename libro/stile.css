@@ -1,44 +1,39 @@
-/* Il manuale di Scribble, in Ocra: ogni colore e carattere è un token di ocra.css (di bottega),
-   che viene prima. Qui si dice solo dove vanno le cose. */
-body, .maincolumn, .main, .tocset, .tocview, .tocsub, .versionbox, .navsettop, .navsetbottom {
+/* Il libro in HTML, esportato da Org, in Ocra: ogni colore e carattere è un token di ocra.css (di
+   bottega), che viene prima. Qui si dice solo dove vanno le cose. */
+body {
   background: var(--surface); color: var(--ink); font-family: var(--font-serif);
+  font-size: 19px; line-height: 31px; margin: 0;
 }
-.maincolumn { font-size: 19px; line-height: 31px; }
-h1, h2, h3, h4, .tocviewtitle, .tocviewlink, .tocviewselflink, .version {
-  font-family: var(--font-display); color: var(--ink);
-}
-a, a:visited, .tocviewlink, .tocsubseclink { color: var(--syn-apply); }
-.tocviewselflink { background: var(--selection); }
-.stt, tt, code, .SVerbatim, .RktBlk, .SCodeFlow, .RktPn, .RktSym, .RktVal, .RktRes, .RktOut, .RktErr, .RktIn, .RktCmt, .RktMeta, .RktValLink, .RktStxLink, .RktModLink {
-  font-family: var(--font-mono); font-size: 0.85em;
-}
-.boxed { background: var(--surface-raised); border: none; }
-.boxed td { padding: var(--space-1) var(--space-2); }
-.versionbox { display: none; }   /* la versione di Racket: non è quella del libro */
+#content { max-width: 46rem; margin: 0 auto; padding: var(--space-6, 2rem) var(--space-4, 1rem); }
+h1, h2, h3, h4, .title, .subtitle { font-family: var(--font-display); color: var(--ink); }
+.subtitle { color: var(--ink-muted); font-size: 0.8em; }
+h2, h3 { border-bottom: 2px solid var(--surface-lead-strong); padding-bottom: var(--space-1, 0.25rem); }
+a, a:visited { color: var(--syn-apply); }
+code, kbd, pre, tt { font-family: var(--font-mono); font-size: 0.85em; }
+code { background: var(--surface-sunken); padding: 0 0.2em; }
 
-/* Un esempio: una sessione al prompt, valutata mentre il sito si costruiva. */
-.SCodeFlow, .SVerbatim {
+/* Un esempio: il codice, poi ciò che la macchina ha risposto, attaccato sotto. */
+.org-src-container { margin: var(--space-4, 1rem) 0 0; }
+pre.src, pre.example {
   background: var(--surface-sunken); color: var(--ink); line-height: 24px;
-  padding: var(--space-4) var(--space-6); overflow-x: auto; border: none; border-radius: var(--radius-0);
+  padding: var(--space-4, 1rem) var(--space-6, 1.5rem); overflow-x: auto;
+  border: none; border-radius: var(--radius-0, 0); margin: 0;
 }
-.SCodeFlow .SCodeFlow { padding: 0; }
-.SCodeFlow td { font-size: 15px; }
+pre.src { border-left: 3px solid var(--syn-apply); }
+pre.src-racket { border-left-color: var(--syn-special); }
+pre.src::before {
+  display: block; font-family: var(--font-display); font-size: 0.75em; color: var(--ink-muted);
+}
+pre.src-elisp::before { content: "Emacs Lisp"; }
+pre.src-racket::before { content: "Racket"; }
+/* La risposta: le righe che Org scrive sotto #+RESULTS. */
+.org-src-container + pre.example {
+  background: var(--surface-raised); color: var(--syn-value); border-left: 3px solid var(--surface-lead-strong);
+  margin-bottom: var(--space-4, 1rem);
+}
 
-/* I colori del codice, per ruolo: gli stessi di banco. */
-.RktPn                              { color: var(--syn-paren); }
-.RktSym, .RktIn                     { color: var(--ink); }
-.RktValLink, .RktStxLink, .RktModLink, .RktValLink:visited, .RktStxLink:visited { color: var(--syn-apply); text-decoration: none; }
-.RktStxLink                         { color: var(--syn-special); }
-.RktVal, .RktRes                    { color: var(--syn-value); }
-.RktCmt                             { color: var(--syn-comment); font-style: italic; }
-.RktOut, .RktMeta                   { color: var(--ink-muted); }
-.RktErr                             { color: var(--cinabro); font-style: normal; }
-
-/* Un secondo colore accanto all'ocra: surface-lead, per ciò che guida (il menu, le barre, il filo dei titoli). */
-.tocset, .navsettop, .navsetbottom, .nonavigation, .navleft, .navright, .nosearchform { background: var(--surface-lead); color: var(--ink-muted); }
-.tocset { border-right: 3px solid var(--syn-apply); }
-.tocview, .tocsub, .tocviewlist, .tocsublist, .tocviewsublist { background: transparent; }
-.tocviewtitle, .tocviewtitle a, .tocsubtitle { color: var(--syn-apply); }
-.tocset .tocviewselflink, .tocset .tocviewselflink:visited { background: var(--surface-lead-strong); color: var(--ink); }
-h2, h3 { border-bottom: 2px solid var(--surface-lead-strong); padding-bottom: var(--space-1); }
-.boxed tr:first-child td { background: var(--surface-lead); }
+blockquote { border-left: 3px solid var(--surface-lead-strong); margin-left: 0; padding-left: var(--space-4, 1rem); }
+table { border-collapse: collapse; margin: var(--space-4, 1rem) 0; }
+th, td { padding: var(--space-1, 0.25rem) var(--space-2, 0.5rem); border-bottom: 1px solid var(--surface-lead); }
+thead th { background: var(--surface-lead); }
+#table-of-contents { display: none; }

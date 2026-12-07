@@ -1,0 +1,645 @@
+#+title: 8. Assegnamento
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+I restauratori chiamano /pentimento/ il segno di un ripensamento del pittore: una mano che prima
+stava più in alto, un cappello poi tolto, un cane cancellato che col tempo riaffiora sotto il colore
+fattosi trasparente. L'affresco quasi non ne ammette: l'intonaco asciuga in un giorno, e ciò che si è
+dipinto resta com'è. La pittura a olio sì. Si dipinge sopra, e ciò che c'era prima non c'è più, salvo
+per chi guarda con i raggi giusti.
+
+I sette capitoli fin qui sono stati affresco: ogni nome ha ricevuto un valore una volta, e l'ha
+tenuto. Ora passiamo all'olio. Daremo al linguaggio il modo di dipingere sopra, cioè di cambiare il
+valore di un nome, e vedremo che è insieme una comodità grande e la fine di una certa innocenza. Con
+il pentimento entra nel quadro il tempo: c'è un prima e un dopo, e la stessa domanda, fatta in due
+momenti, può avere due risposte.
+
+Per Emacs Lisp questo capitolo ha un peso particolare. È quello in cui si pagano i debiti lasciati
+aperti dal primo capitolo in poi: perché i nomi dati con =defvar= vanno scelti lunghi, perché la pila
+non fa la promessa di Scheme, perché le chiusure sono arrivate tardi. Hanno tutti la stessa radice.
+
+* Un conto in banca
+
+Un conto ha un saldo. Si preleva, e il saldo scende; se non basta, la banca rifiuta.
+
+#+begin_src elisp
+(defvar account-balance 100)
+(defun withdraw (amount)
+  (if (>= account-balance amount)
+      (progn (setq account-balance (- account-balance amount))
+             account-balance)
+    "fondi insufficienti"))
+(withdraw 25)
+(withdraw 25)
+(withdraw 60)
+(withdraw 15)
+#+end_src
+
+#+RESULTS:
+: account-balance
+: withdraw
+: 75
+: 50
+: "fondi insufficienti"
+: 35
+
+Si guardino la terza e la quarta riga. È la stessa espressione, =(withdraw 25)=, e ha dato due valori
+diversi. In sette capitoli non era mai successo, e non poteva succedere.
+
+Le novità sono due. =setq= è la forma speciale che cambia il valore di un nome che c'è già:
+=(setq account-balance 75)= non crea niente, dipinge sopra. (Il nome sta per /set quoted/: è
+=set=, che assegna, con il nome fra virgolette, come =(set 'account-balance 75)=.) In Racket la stessa
+forma si chiama =set!=, e il punto esclamativo è un'usanza di Scheme per avvertire chi legge: qui si
+modifica qualcosa. Emacs Lisp non ha l'usanza, e l'avvertimento tocca a chi legge.
+
+#+begin_src racket
+(define balance 100)
+(define (withdraw amount)
+  (if (>= balance amount)
+      (begin (set! balance (- balance amount))
+             balance)
+      "fondi insufficienti"))
+(withdraw 25)
+(withdraw 25)
+#+end_src
+
+#+RESULTS:
+: 75
+: 50
+
+=progn= (Racket: =begin=) valuta più espressioni una dopo l'altra e restituisce il valore
+dell'ultima. Viene da chiedersi perché non ci sia servito prima. La risposta è che prima non avrebbe
+avuto senso: valutare un'espressione e buttarne via il valore, in un mondo dove valutare non lascia
+tracce, è non fare niente. Mettere le cose /in sequenza/ serve soltanto quando almeno una di esse
+cambia qualcosa. La sequenza è figlia dell'assegnamento.
+
+(Emacs Lisp ne nasconde molte: il corpo di una =defun=, di un =let=, il ramo «altrimenti» di un =if=
+sono tutti dei =progn= sottintesi. Ora si capisce il rientro strano dell'=if= del capitolo 1: in un
+linguaggio nato per lavorare su un testo che cambia, la sequenza è di casa.)
+
+* Stato racchiuso
+
+Quel =account-balance= sta sul banco, alla portata di tutti. Qualunque procedura può cambiarlo, anche
+per sbaglio, e di conti ce n'è uno solo. Sappiamo già come si nasconde un nome: lo si mette dentro.
+
+#+begin_src elisp
+(defun make-withdraw (balance)
+  (lambda (amount)
+    (if (>= balance amount)
+        (progn (setq balance (- balance amount))
+               balance)
+      "fondi insufficienti")))
+(defvar w1 (make-withdraw 100))
+(defvar w2 (make-withdraw 100))
+(funcall w1 50)
+(funcall w2 70)
+(funcall w1 40)
+#+end_src
+
+#+RESULTS:
+: make-withdraw
+: w1
+: w2
+: 50
+: 30
+: 10
+
+=make-withdraw= fabbrica conti. Ognuno è una chiusura con il proprio =balance=, e i due non si
+disturbano: =w1= è sceso a 10 mentre =w2= è fermo a 30. Fuori da quelle due procedure, nessuno può
+toccare i saldi, e nemmeno leggerli.
+
+Con lo scambio di messaggi del capitolo scorso si ottiene un conto intero.
+
+#+begin_src elisp
+(defun make-account (balance)
+  (cl-labels ((withdraw (amount)
+                (if (>= balance amount)
+                    (progn (setq balance (- balance amount))
+                           balance)
+                  "fondi insufficienti"))
+              (deposit (amount)
+                (setq balance (+ balance amount))
+                balance))
+    (lambda (message amount)
+      (cond ((eq message 'withdraw) (withdraw amount))
+            ((eq message 'deposit) (deposit amount))
+            (t (error "Richiesta sconosciuta: %S" message))))))
+(defvar acc (make-account 100))
+(funcall acc 'withdraw 30)
+(funcall acc 'deposit 50)
+(funcall acc 'withdraw 200)
+#+end_src
+
+#+RESULTS:
+: make-account
+: acc
+: 70
+: 120
+: "fondi insufficienti"
+
+(Il corpo di =deposit= contiene due espressioni in fila: c'è un =progn= sottinteso.)
+
+Al capitolo 7 avevamo detto che un oggetto è «uno stato racchiuso e un modo di rispondere ai
+messaggi», ma lo stato, allora, non cambiava. Ora cambia, e l'oggetto è completo: ha una storia.
+
+* Che cosa si guadagna
+
+Al capitolo 2 si è affermato, sulla parola, che la =fib= ad albero per calcolare il trentesimo numero
+fa 2 692 537 chiamate. Controlliamo. Basta un contatore, e una riga in più nella procedura.
+
+#+begin_src elisp
+(defvar fib-calls 0)
+(defun slow-fib (n)
+  (setq fib-calls (+ fib-calls 1))
+  (cond ((= n 0) 0)
+        ((= n 1) 1)
+        (t (+ (slow-fib (- n 1))
+              (slow-fib (- n 2))))))
+(slow-fib 30)
+fib-calls
+#+end_src
+
+#+RESULTS:
+: fib-calls
+: slow-fib
+: 832040
+: 2692537
+
+Tornava. Ma si provi a immaginare lo stesso conteggio senza =setq=. La procedura dovrebbe ricevere il
+contatore come argomento e restituirlo aggiornato insieme al risultato, e così ogni sua chiamata, e
+ogni procedura che la chiama: una modifica di una riga diventerebbe una modifica di tutto il
+programma. Con l'assegnamento, chi conta e chi calcola non devono sapere l'uno dell'altro.
+
+Questo è il guadagno, ed è reale: lo stato permette a una parte del programma di ricordare qualcosa
+senza che tutte le altre debbano portarglielo. Il mondo è fatto di cose che durano e cambiano, conti,
+magazzini, partite; con l'assegnamento un programma può avere pezzi che somigliano a quelle cose. E
+un editor è il caso estremo: un testo che cambia a ogni tasto, un cursore che si sposta, una lista di
+buffer aperti. Emacs Lisp è nato dentro lo stato, e lo si vede.
+
+* Che cosa si perde
+
+Si perde il modello di sostituzione, e con lui parecchio altro.
+
+Proviamo ad applicarlo. Per valutare =(funcall (make-withdraw 100) 25)= si mette 100 al posto di
+=balance= nel corpo:
+
+#+begin_example
+(if (>= 100 25)
+    (progn (setq 100 (- 100 25))
+           100)
+  "fondi insufficienti")
+#+end_example
+
+=(setq 100 75)= non vuol dire niente; e anche chiudendo un occhio, il risultato sarebbe 100, che è
+sbagliato. Il modello non si è guastato in un dettaglio: è crollato il suo presupposto. Sostituire un
+nome con il suo valore ha senso se il nome /è/ il suo valore, una volta per tutte. Un nome che si può
+riassegnare non è un valore: è un /posto/ dove sta un valore, e di un posto bisogna sapere, oltre a
+che cosa contiene, /quando/ lo si guarda.
+
+Le conseguenze si toccano con mano. A scuola si impara che una cosa sommata a sé stessa è il doppio di
+quella cosa.
+
+#+begin_src elisp
+(defvar an-account (make-withdraw 100))
+(+ (funcall an-account 10) (funcall an-account 10))
+(functionp (setq an-account (make-withdraw 100)))
+(* 2 (funcall an-account 10))
+#+end_src
+
+#+RESULTS:
+: an-account
+: 170
+: t
+: 180
+
+(=setq= risponde con il valore che ha assegnato, qui un conto nuovo; la terza riga chiede soltanto se
+è una procedura, perché le procedure senza nome Emacs le scrive in modo diverso da una versione
+all'altra.)
+
+Non più. Due espressioni che «dovrebbero» essere uguali non lo sono, perché =(funcall an-account 10)=
+non è una quantità: è un evento, e accade ogni volta che lo si scrive. La proprietà perduta ha un
+nome, /trasparenza referenziale/: poter mettere una cosa al posto di un'altra uguale senza cambiare il
+risultato. È ciò che rende possibile ragionare su un programma con l'algebra. Dove c'è assegnamento,
+per sapere che cosa fa un pezzo di programma non basta leggerlo: bisogna sapere che cosa è accaduto
+prima.
+
+Si perde anche un'idea che pareva ovvia, quella di /uguale/.
+
+#+begin_src elisp
+(defvar anna (make-withdraw 100))
+(defvar bruno (make-withdraw 100))
+(defvar carla anna)
+(funcall anna 30)
+(funcall bruno 30)
+(funcall carla 30)
+#+end_src
+
+#+RESULTS:
+: anna
+: bruno
+: carla
+: 70
+: 70
+: 40
+
+Anna e Bruno hanno due conti nati identici, e restano due conti: ciascuno scende per conto suo. Carla
+non ha un conto suo: ha un altro nome per quello di Anna, e il suo prelievo lo trova già diminuito.
+Finché niente cambiava, la differenza fra «due cose uguali» e «la stessa cosa con due nomi» non si
+poteva nemmeno osservare, e infatti non ce ne siamo mai curati. Ora è la differenza fra un programma
+giusto e uno sbagliato, e non sta scritta in nessuna riga: sta nella storia di come i nomi sono stati
+dati. (È anche la differenza fra =eq=, «la stessa cosa», ed =equal=, «due cose fatte uguali», che
+Emacs Lisp distingue da sempre.)
+
+#+begin_src elisp
+(eq anna carla)
+(eq anna bruno)
+(equal (list 1 2) (list 1 2))
+(eq (list 1 2) (list 1 2))
+#+end_src
+
+#+RESULTS:
+: t
+: nil
+: t
+: nil
+
+Infine conta l'ordine. In =(+ (funcall an-account 10) (funcall an-account 10))= è indifferente quale
+dei due prelievi avvenga prima, ma basta poco perché non lo sia (l'esercizio 4 lo mostra), e allora il
+valore di un'espressione dipende dall'ordine in cui la macchina ne valuta le parti: una cosa a cui,
+fin qui, non avevamo dovuto pensare mai.
+
+Niente di tutto questo significa che l'assegnamento sia da evitare. Significa che ha un prezzo, e che
+lo si paga in capacità di ragionare. Chi programma bene lo usa come il pittore usa il pentimento: dove
+serve, e sapendo che cosa copre.
+
+* Il modello ad ambienti
+
+Serve un modello nuovo, in cui i nomi siano posti. Lo avevamo intravisto al primo capitolo, come un
+registro con i nomi a sinistra e i valori a destra. Era troppo semplice: un registro solo non spiega
+come =w1= e =w2= possano avere ciascuno il proprio =balance=.
+
+I registri sono molti, e ognuno, tranne il primo, rimanda a un altro. Un registro con il suo rimando
+si chiama /ambiente/. Le regole sono quattro.
+
+1. *Un nome* si cerca nel registro in cui ci si trova. Se non c'è, si segue il rimando e si cerca nel
+   successivo, e così via fino al registro globale. Il primo che si incontra è quello buono.
+2. *Una =lambda=*, quando viene valutata, produce una procedura fatta di tre cose: i parametri, il
+   corpo, e l'ambiente in cui la =lambda= è stata valutata.
+3. *Applicare* una procedura vuol dire aprire un registro nuovo, scrivervi i parametri con accanto
+   gli argomenti, e farlo rimandare all'ambiente che la procedura si porta dietro. Il corpo si valuta
+   lì.
+4. *=defvar=* scrive una riga nel registro globale; *=let=* apre un registro nuovo, come
+   un'applicazione. *=setq=* cerca il nome come dice la regola 1, e ne cambia il valore dove lo trova.
+
+Rivediamo i due conti. =(make-withdraw 100)= apre un registro con dentro =balance: 100=; lì dentro
+viene valutata la =lambda=, che dunque nasce con quel registro attaccato. La seconda chiamata ne apre
+un altro. Dopo i tre prelievi di prima, la situazione è questa.
+
+#+begin_example
+             ┌────────────────────────────────────────────┐
+  globale    │ make-withdraw: ...     w1: ●       w2: ●   │
+             └────────────────────────▲───────────▲───────┘
+                                      │           │
+                         ┌────────────┴──┐   ┌────┴──────────┐
+                         │ balance: 10   │   │ balance: 30   │
+                         └───────────────┘   └───────────────┘
+                          il registro         il registro
+                          di w1               di w2
+#+end_example
+
+Quando si chiama =(funcall w1 40)=, la regola 3 apre un registro con =amount: 40= che rimanda a quello
+di =w1=. Il corpo cerca =balance=: non è nel registro nuovo, segue il rimando, lo trova, e =setq= lo
+cambia lì. Il registro di =w2= non è sulla strada, e non viene toccato.
+
+Con questo modello si pagano tre debiti in una volta.
+
+Al capitolo 3 ci si era chiesti dove =add5= trovasse =n=, visto che =adder= aveva finito da un pezzo.
+La sostituzione rispondeva: il 5 è scritto nel corpo. La risposta vera è la regola 2: la procedura si
+porta dietro il registro in cui è nata, e quel registro vive finché c'è qualcuno che vi rimanda. Una
+/chiusura/ è questo, una procedura con il suo ambiente.
+
+Al capitolo 2 si era detto che una procedura interna «vede» i nomi di quella che la contiene, e lo si
+era chiamato visibilità lessicale. È la regola 3: il registro nuovo rimanda all'ambiente dove la
+procedura è stata /definita/, non a quello di chi la chiama.
+
+E al capitolo 6 si era avvertito che =eval= chiede in quale ambiente valutare. Ora si capisce che non
+potrebbe farne a meno: un'espressione come =(* amount rate)=, da sola, non ha un valore. Lo ha in un
+ambiente.
+
+* Due regole in un linguaggio solo
+
+Qui Emacs Lisp ha da raccontare la sua storia, e conviene farlo con un esempio che in Racket è
+innocuo. Una tariffa globale, una procedura che la usa, e un'altra procedura che per caso dà lo
+stesso nome a una variabile sua.
+
+#+begin_src racket
+(define rate 10)
+(define (fee amount) (* amount rate))
+(define (bill special) (let ([rate special]) (fee 100)))
+(bill 99)
+#+end_src
+
+#+RESULTS:
+: 1000
+
+=bill= ha un =rate= suo, che vale 99, e chiama =fee=. Quale =rate= vede =fee=? Quello del luogo in cui è
+stata scritta, il globale: 10, e la tassa è 1000. È la regola 3. Ora lo stesso in Emacs Lisp:
+
+#+begin_src elisp
+(defvar fee-rate 10)
+(defun fee (amount) (* amount fee-rate))
+(defun bill (special) (let ((fee-rate special)) (fee 100)))
+(bill 99)
+#+end_src
+
+#+RESULTS:
+: fee-rate
+: fee
+: bill
+: 9900
+
+Novemilanovecento. =fee= ha visto il =fee-rate= di =bill=, che pure le è estraneo: un nome è stato
+cercato non dove la procedura è nata, ma dove è stata chiamata, risalendo le chiamate ancora in corso.
+È l'altra regola, quella che il capitolo 3 aveva mostrato chiedendo a =eval= di valutare alla vecchia
+maniera. Si chiama /visibilità dinamica/, e in Emacs Lisp non è vecchia del tutto: vale ancora, anche
+nei file con =lexical-binding: t=, per ogni nome dichiarato con =defvar=.
+
+#+begin_src elisp
+(special-variable-p 'fee-rate)
+(special-variable-p 'balance)
+#+end_src
+
+#+RESULTS:
+: t
+: nil
+
+Un nome dichiarato con =defvar= diventa /speciale/: da quel momento ogni =let= su quel nome, in
+qualunque procedura, è dinamico. Tutti gli altri nomi seguono la regola lessicale. (I parametri di una
+procedura no: restano lessicali anche quando portano il nome di una variabile speciale, e il
+compilatore di Emacs avverte che quel parametro ne nasconde una.) Ecco perché dal primo capitolo i
+nomi dei =defvar= sono lunghi: =fee-rate= è stato scelto apposta per cadere nella trappola, ma un
+=defvar= di nome =rate=, o =x=, o =tree=, avrebbe cambiato il significato di ogni =let= con quel nome,
+in ogni esempio del libro e in ogni programma che gira nello stesso Emacs.
+
+Perché tenere una regola così? Perché fa una cosa che la regola lessicale non sa fare, ed Emacs la fa
+tutto il giorno: cambiare un'impostazione /per la durata di un calcolo/, per tutte le procedure che
+quel calcolo chiama, e rimetterla com'era alla fine, qualunque cosa accada. Per esempio, la ricerca
+di Emacs distingue o no le maiuscole secondo una variabile, =case-fold-search=:
+
+#+begin_src elisp
+(let ((case-fold-search t))   (string-match "biacca" "BIACCA"))
+(let ((case-fold-search nil)) (string-match "biacca" "BIACCA"))
+case-fold-search
+#+end_src
+
+#+RESULTS:
+: 0
+: nil
+: t
+
+=string-match= non riceve =case-fold-search= come argomento: la cerca, e trova il valore che il =let=
+le ha dato, anche se è scritta in un altro file, anni prima. Finito il =let=, la variabile torna
+com'era. Tutta la configurazione di Emacs funziona così: migliaia di variabili speciali, ciascuna con
+un valore per tutti, e che chiunque può cambiare per un momento.
+
+E si paga il debito del capitolo 2. Per rimettere le cose com'erano alla fine di una chiamata, Emacs
+deve ricordarsi della chiamata finché non è finita, anche quando è in coda: è uno dei motivi per cui
+non fa la promessa di Scheme. Le due scelte vengono dalla stessa radice.
+
+Racket ha la stessa capacità, ma la tiene da parte, con un nome suo, i /parametri/: valori che si
+cambiano per la durata di un calcolo con =parameterize=. Li abbiamo usati senza dirlo dall'inizio del
+libro: è così che gli abbiamo chiesto di non scrivere l'apostrofo davanti alle liste
+(=print-as-expression=). Racket, cioè, ha fatto il contrario di Emacs Lisp: lessicale per tutti, e
+dinamico solo su richiesta, per i nomi che lo chiedono.
+
+I primi Lisp avevano la visibilità dinamica più per incidente che per scelta: era la più facile da
+realizzare. Fu Scheme, nel 1975, a fare della regola lessicale la norma; oggi la seguono quasi tutti
+i linguaggi. Emacs Lisp ci è arrivato nel 2012, e ha tenuto l'altra dove serve.
+
+* Dati che cambiano
+
+Se i nomi possono cambiare valore, viene naturale chiedere lo stesso alle coppie. Emacs Lisp lo
+permette, come lo Scheme di SICP: =setcar= e =setcdr= modificano una coppia esistente.
+
+#+begin_src elisp
+(defvar m-pair (cons 1 2))
+(setcar m-pair 10)
+m-pair
+#+end_src
+
+#+RESULTS:
+: m-pair
+: 10
+: (10 . 2)
+
+Racket ha fatto una scelta diversa, e istruttiva: le sue coppie non si possono modificare. Chi vuole
+coppie che cambiano deve chiederle a parte, e portano un altro nome.
+
+#+begin_src racket
+(define m (mcons 1 2))
+(mcar m)
+(set-mcar! m 10)
+(mcar m)
+#+end_src
+
+#+RESULTS:
+: 1
+: 10
+
+La ragione della scelta sta in ciò che abbiamo appena visto. Al capitolo 5 si era detto che due liste
+possono avere la stessa coda, e che «finché nessuno modifica niente, condividere è gratis e senza
+pericolo». Ecco il pericolo.
+
+#+begin_src elisp
+(defvar n-pair m-pair)
+(setcar n-pair 99)
+m-pair
+#+end_src
+
+#+RESULTS:
+: n-pair
+: 99
+: (99 . 2)
+
+Abbiamo cambiato =n-pair=, e =m-pair= è cambiata, perché erano la stessa coppia con due nomi: Anna e
+Carla. Con liste lunghe e condivise in molti punti, una modifica in un posto riaffiora in posti che
+nessuno si aspetta. Racket, rendendo le coppie immutabili salvo richiesta, toglie di mezzo l'intera
+famiglia di sorprese; Emacs Lisp le lascia mutabili, e affida la prudenza a chi scrive. Molte
+procedure di Emacs che cominciano per =n= (=nreverse=, =nconc=) smontano e rimontano le liste che
+ricevono: sono veloci, e sono Carla.
+
+Chiudiamo intanto il conto aperto al capitolo 7, dove per allungare la tabella delle figure avevamo
+usato =setq= di sfuggita. Ora si può fare apertamente, con un nome che lo dichiari.
+
+#+begin_src elisp
+(defun table-put (op type proc)
+  (setq table (cons (list op type proc) table))
+  op)
+(table-put 'area 'triangle
+           (lambda (tri) (/ (* (car tri) (cadr tri)) 2.0)))
+(area (attach-tag 'triangle (list 3 4)))
+#+end_src
+
+#+RESULTS:
+: table-put
+: area
+: 6.0
+
+* In controluce: il pezzo che mancava
+
+Alla fine del capitolo 6 avevamo l'elenco dei cinque rami di *eval*, e ne sapevamo scrivere quattro.
+Mancava il registro dei nomi. Eccolo, e con lui le due regole prendono la forma che terranno.
+
+- *eval* riceve due cose: un'espressione /e un ambiente/. Un nome lo cerca nell'ambiente. Una
+  =lambda= diventa una procedura che ricorda quell'ambiente. Una combinazione si valuta parte per
+  parte, nello stesso ambiente, e passa ad apply.
+- *apply* riceve una procedura e gli argomenti. Estende l'ambiente della procedura con un registro
+  nuovo, parametri e argomenti, e chiede a eval di valutarvi il corpo.
+
+Si confronti con il primo capitolo. Là apply valutava il corpo «con gli argomenti al posto dei
+parametri». Ora lo valuta «in un registro dove i parametri valgono gli argomenti». È la stessa frase,
+detta in un modo che regge anche quando i valori cambiano. La sostituzione era questo modello, visto
+da lontano, in un mondo dove non serviva distinguere.
+
+(Un eval con la regola dinamica sarebbe quasi uguale: apply estenderebbe, invece dell'ambiente della
+procedura, quello di chi la chiama. Una parola diversa in una riga, e un linguaggio diverso.)
+
+Un ambiente, poi, è un dato, e sappiamo di che specie: una lista di registri, ciascuno una lista di
+coppie nome–valore. È l'esercizio 6 del capitolo sul codice. Scriviamone la ricerca, che è la regola
+1.
+
+#+begin_src elisp
+(defun lookup-in-frame (name frame)
+  (cond ((null frame) nil)
+        ((eq name (car (car frame))) (car frame))
+        (t (lookup-in-frame name (cdr frame)))))
+(defun lookup (name env)
+  (if (null env)
+      (error "Nome senza valore: %S" name)
+    (let ((binding (lookup-in-frame name (car env))))
+      (if binding
+          (cdr binding)
+        (lookup name (cdr env))))))
+#+end_src
+
+#+RESULTS:
+: lookup-in-frame
+: lookup
+
+#+begin_src elisp
+(defvar global-frame (list (cons 'rate 10) (cons 'x 1)))
+(defvar inner-frame (list (cons 'x 99) (cons 'amount 40)))
+(defvar sample-env (list inner-frame global-frame))
+(lookup 'amount sample-env)
+(lookup 'x sample-env)
+(lookup 'rate sample-env)
+(lookup 'y sample-env)
+#+end_src
+
+#+RESULTS:
+: global-frame
+: inner-frame
+: sample-env
+: 40
+: 99
+: 10
+: *** Eval error ***  Nome senza valore: y
+
+=x= sta in tutti e due i registri, e vince quello più vicino; =rate= non è nel primo, e lo si trova
+seguendo il rimando. Una dozzina di righe, e sono già un pezzo della macchina del capitolo 10: quando
+la costruiremo, questa procedura ci sarà quasi identica. (=lookup-in-frame= Emacs la ha già, si chiama
+=assq=.)
+
+* Altrove
+
+Per quasi tutti i linguaggi, questo capitolo è il primo. =x = x + 1= si insegna alla prima lezione, e
+ciò che per noi ha occupato sette capitoli, calcolare senza cambiare niente, è lì l'argomento
+avanzato. È un'inversione che vale la pena notare: non perché un ordine sia giusto e l'altro
+sbagliato, ma perché chi impara prima l'assegnamento tende a non vederne più il prezzo.
+
+*Python* e le chiusure. Una funzione interna può leggere i nomi di quella che la contiene, ma per
+riassegnarli deve dichiararlo:
+
+#+begin_example
+def make_withdraw(balance):
+    def withdraw(amount):
+        nonlocal balance          # senza questa riga: errore
+        balance -= amount
+        return balance
+    return withdraw
+#+end_example
+
+E c'è una trappola famosa, in cui prima o poi cadono tutti.
+
+#+begin_example
+fs = [lambda: i for i in range(3)]
+[f() for f in fs]                 # [2, 2, 2], non [0, 1, 2]
+#+end_example
+
+Con il modello ad ambienti non è un mistero. Le tre =lambda= non hanno catturato tre valori: rimandano
+tutte allo stesso registro, in cui c'è un solo =i=, che il ciclo riassegna. Quando finalmente le si
+chiama, =i= vale 2 per tutte. Una chiusura cattura un posto, non ciò che il posto conteneva in quel
+momento. JavaScript aveva lo stesso inciampo con =var=, e ha introdotto =let= anche per questo.
+
+*Rust* prende sul serio il paragrafo su Anna e Carla, e ne fa una regola che il compilatore controlla:
+di un dato si possono avere molti nomi che lo leggono, oppure uno solo che lo modifica, mai le due
+cose insieme. Condividere va bene, cambiare va bene; è la somma che fa danni.
+
+*Haskell* sceglie la via più drastica: l'assegnamento non c'è. Tutto il linguaggio è affresco, e gli
+effetti sul mondo vengono descritti invece che eseguiti: la valutazione è pura e produce un /piano/,
+un dato che dice che cosa fare, e solo dopo qualcuno lo esegue. È una strada che prenderemo anche
+noi, al capitolo 17; per ora basti sapere che la domanda «dove metto il tempo?» ha più di una
+risposta, e che metterlo dappertutto è soltanto la più antica.
+
+* Alla prova
+
+1. Si scriva =make-accumulator=, che dato un valore iniziale restituisce una procedura; ogni volta che
+   la si chiama con un numero, lo somma al totale e restituisce il totale.
+
+2. Si scriva =make-monitored=, che data una procedura =f= di un argomento ne restituisce un'altra che fa
+   lo stesso lavoro, ma conta le proprie chiamate; se le si passa il simbolo ='how-many-calls=
+   restituisce il conteggio. È il contatore del testo, senza toccare la procedura contata.
+
+3. Si modifichi =make-account= in modo che il conto sia protetto da una parola d'ordine, un simbolo
+   dato alla creazione e richiesto a ogni operazione.
+
+4. Si definisca una procedura =f= tale che =(+ (f 0) (f 1))= dia 0 se gli argomenti di =+= vengono
+   valutati da sinistra a destra, e 1 se da destra a sinistra. (Emacs Lisp e Racket garantiscono da
+   sinistra a destra; lo standard di Scheme non garantisce nulla. Con l'assegnamento, è una
+   differenza che si vede.)
+
+5. Si disegnino i registri dopo queste definizioni, e si dica che cosa rispondono le ultime tre
+   righe.
+
+   #+begin_src elisp :eval no
+   (defun make-counter ()
+     (let ((count 0))
+       (lambda ()
+         (setq count (+ count 1))
+         count)))
+   (defvar c1 (make-counter))
+   (defvar c2 (make-counter))
+   (funcall c1)
+   (funcall c1)
+   (funcall c2)
+   #+end_src
+
+   Che cosa cambierebbe se, prima di tutto, qualcuno avesse scritto =(defvar count 0)=?
+
+6. Si traduca in Emacs Lisp la trappola di Python: una lista di tre procedure senza argomenti ottenuta
+   con =(mapcar (lambda (i) (lambda () i)) '(0 1 2))=. Chiamandole, che cosa rispondono? Perché qui non
+   c'è la trappola? Si disegnino i registri. Poi si provi con =(let ((fs nil)) (dotimes (i 3) (push
+   (lambda () i) fs)) fs)=: c'è, o no?
+
+7. Si scriva =extend-env=, che dati una lista di nomi, una lista di valori e un ambiente restituisce
+   l'ambiente allungato con un registro nuovo, in modo che
+
+   #+begin_src elisp :eval no
+   (lookup 'y (extend-env '(x y) '(1 2) sample-env))
+   #+end_src
+
+   valga 2. È la regola 3, ed è l'ultimo pezzo che serve ad apply.
+
+Gli esercizi 1, 2, 3 e 4 vengono da SICP (3.1, 3.2, 3.3, 3.8).
+
+→ [[file:09-stream.org][9. Stream]]
