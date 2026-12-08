@@ -1,0 +1,6 @@
+;;; passo.bot --- Il capitolo 19: un passo che spera di cavarsela calcolando  -*- mode: bottega -*-
+(claim +-zero (Π ((n Nat)) (≡ (+ n 0) n)))
+(define (+-zero n)
+  (match n
+    (zero     refl)
+    ((add1 k) refl)))

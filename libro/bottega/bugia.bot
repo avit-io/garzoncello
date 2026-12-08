@@ -1,0 +1,3 @@
+;;; bugia.bot --- Il capitolo 16: la dimostrazione di troppo, che bottega rifiuta  -*- mode: bottega -*-
+(claim lie (→ Nat (≡ 1 2)))
+(define (lie n) (lie n))

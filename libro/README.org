@@ -1,0 +1,167 @@
+#+title: Garzoncello
+#+subtitle: SICP per gradi, in Emacs Lisp, con Racket accanto, fino a bottega
+#+html_link_home:
+#+html_link_up:
+#+property: header-args:elisp :results verbatim :exports both :eval no
+#+property: header-args:racket :results verbatim :exports both :eval no
+
+#+begin_lead
+Nelle botteghe del Quattrocento il garzoncello era l'ultimo arrivato. Non toccava il pennello: macinava i
+colori, preparava le tavole, guardava. Cennino Cennini, che scrisse il manuale del mestiere, gli chiedeva
+anni di questo lavoro prima di lasciarlo dipingere. Non era una punizione. Chi ha macinato l'azzurro sa di
+che cosa è fatto, e quando poi lo stende non gli chiede quello che non può dare.
+#+end_lead
+
+Questo libro è un apprendistato dello stesso genere, e il maestro è un altro libro: /Structure and
+Interpretation of Computer Programs/, di Harold Abelson e Gerald Jay Sussman, che tutti chiamano SICP. Ne
+segue il percorso con passo più corto, fermandosi dove di solito si inciampa, e alla fine prende una
+strada sua, verso [[https://github.com/avit-io/bottega][bottega]], un linguaggio in cui un programma può portare con sé la dimostrazione di ciò
+che fa.
+
+#+begin_cominciare
+[[file:01-espressioni.org][Comincia dal capitolo 1 →]]
+#+end_cominciare
+
+* Emacs Lisp, e Racket accanto
+:PROPERTIES:
+:CUSTOM_ID: due-lisp
+:END:
+
+Il linguaggio del libro è /Emacs Lisp/: il Lisp in cui è scritto Emacs, l'editor in cui il libro si
+legge, e in cui è scritto bottega, dove il libro arriva. Si impara a programmare dentro il programma che si
+sta usando: ogni procedura di queste pagine, una volta valutata, diventa un pezzo di Emacs, e ogni pezzo
+di Emacs si può aprire e leggere allo stesso modo.
+
+Accanto, dove insegna qualcosa, c'è [[https://racket-lang.org][Racket]], un discendente dello Scheme di SICP. Le due lingue sono
+parenti stretti: dove si somigliano si impara la lingua, dove differiscono si impara che cosa si poteva
+scegliere. Ecco le stesse tre espressioni, date all'una e all'altra.
+
+#+begin_due
+#+begin_src elisp
+(/ 7 2)
+(if '() 'pieno 'vuoto)
+(let ((f #'car))
+  (funcall f '(a b)))
+#+end_src
+
+#+RESULTS:
+: 3
+: vuoto
+: a
+
+#+begin_src racket
+(/ 7 2)
+(if '() 'pieno 'vuoto)
+(let ([f car])
+  (f '(a b)))
+#+end_src
+
+#+RESULTS:
+: 7/2
+: pieno
+: a
+#+end_due
+
+Emacs Lisp divide gli interi come la macchina, Racket come la matematica. In Emacs Lisp la lista vuota e
+il falso sono la stessa cosa, =nil=; in Racket no. Emacs Lisp tiene i nomi in due registri, uno per i
+valori e uno per le procedure, e una procedura messa in una variabile si chiama con =funcall=; Racket ha
+un registro solo. E ancora: Emacs Lisp non fa la promessa di Scheme sulle chiamate in coda, cerca i nomi
+con due regole invece di una, e le sue macro vanno pulite a mano. Ognuna di queste differenze ha un
+capitolo in cui diventa visibile, e una ragione che il libro racconta.
+
+* A chi è rivolto
+
+A chi sa già programmare in qualche linguaggio e sospetta che ci sia dell'altro. Non serve conoscere
+Lisp, né Emacs, e nemmeno la matematica oltre quella della scuola. Serve la pazienza di scrivere gli
+esempi invece di leggerli soltanto: un'espressione battuta con le proprie mani insegna più di dieci
+guardate.
+
+* Come leggerlo
+
+Dentro Emacs. I capitoli sono file Org: =TAB= su un titolo apre e chiude la sezione, =C-c C-o= su un link
+lo segue, e =C-c C-c= in un esempio lo fa valutare, lì, sotto gli occhi.
+
+Gli esempi sono scritti come al prompt (=M-x ielm=): più espressioni una dopo l'altra, e sotto, nello
+stesso ordine, ciò che Emacs ha risposto a ciascuna. Quelli di Racket lo stesso, al prompt di Racket. Per
+valutarli dentro Emacs con =C-c C-c= serve un piccolo aiuto, che sta in =tools/libro.el=: lo si carica
+una volta con =M-x load-file=. Gli esempi di un capitolo usano le definizioni dei capitoli precedenti,
+come in una sessione che dura tutto il libro.
+
+Le risposte scritte sotto gli esempi non le ha battute nessuno: le ha calcolate Emacs (e Racket, per i
+suoi), e un controllo le ricalcola a ogni modifica e si ferma se una non torna più. Il libro non può
+allontanarsi dal codice.
+
+Il modo giusto di leggere un esempio è questo: prima di guardare la risposta, indovinarla. Poi =C-c C-c=,
+e confrontare.
+
+* Il percorso
+:PROPERTIES:
+:CUSTOM_ID: percorso
+:END:
+
+** I. Macinare i colori
+
+1. [[file:01-espressioni.org][Espressioni]]. Valori, combinazioni, nomi. Valutare è sostituire. E i due registri di Emacs Lisp.
+2. [[file:02-processi.org][Procedure e processi]]. La procedura è il testo, il processo è ciò che accade quando lo si esegue:
+   ricorsione, iterazione, quanto costano, e la promessa che Scheme fa e Emacs Lisp no.
+3. [[file:03-valori.org][Procedure come valori]]. =lambda=, le procedure che ricevono e restituiscono procedure, le chiusure,
+   =funcall=.
+
+** II. Il disegno
+
+4. [@4] [[file:04-dati.org][Che cos'è un dato]]. Le coppie, le barriere di astrazione, e un =cons= fatto di sole procedure.
+5. [[file:05-liste.org][Liste e sequenze]]. =mapcar=, il setaccio e l'accumulo come interfacce su cui ci si accorda.
+6. [[file:06-codice.org][Il codice è dato]]. =quote=, i simboli, =read= ed =eval=, la derivazione simbolica, le macro: il punto
+   in cui Lisp si separa dagli altri linguaggi.
+7. [[file:07-etichette.org][Dati con l'etichetta]]. Scegliere secondo il tipo, operazioni generiche, la tabella che ogni simbolo
+   di Emacs porta con sé.
+
+** III. Il tempo
+
+8. [@8] [[file:08-assegnamento.org][Assegnamento]]. Che cosa si guadagna e che cosa si perde quando un nome può cambiare valore; gli
+   ambienti; le due regole per cercare un nome, che Emacs Lisp tiene tutte e due.
+9. [[file:09-stream.org][Stream]]. Il tempo trattato come un dato; la valutazione rimandata.
+
+** IV. La macchina
+
+10. [@10] [[file:10-eval-apply.org][Eval e apply]]. Il valutatore di un piccolo Scheme, scritto in Emacs Lisp un pezzo alla volta, in
+    modo che giri a ogni passo: espressioni, ambienti, procedure, forme speciali.
+11. [[file:11-cambiare.org][Cambiare la macchina]]. Un linguaggio è il suo valutatore, e il valutatore si può fare altrimenti:
+    le due regole per i nomi, l'ordine normale, l'analisi separata dall'esecuzione, il compilatore di
+    Emacs.
+12. [[file:12-altrove.org][Altrove]]. Il confronto con Python, JavaScript, Go e Haskell, in un luogo solo: espressioni e
+    istruzioni, sintassi e dati, macro igieniche e no, visibilità dei nomi, chiamate in coda.
+
+** V. Sotto la macchina
+
+13. [@13] [[file:13-registri.org][Registri e stack]]. Il valutatore a controllo esplicito: dove va a finire la ricorsione quando
+    sotto non c'è più nessuno a cui chiederla, e che cosa si può fare del resto di un calcolo quando è
+    un dato.
+
+** VI. Sapere prima
+
+14. [@14] [[file:14-giudizi.org][I tipi come giudizi]]. Da un predicato che risponde sì o no a un'affermazione che si controlla
+    prima di eseguire.
+15. [[file:15-proposizioni.org][Proposizioni come tipi]]. Tipi che dipendono da valori; una dimostrazione è un programma. E bottega,
+    caricato in Emacs come una libreria qualunque.
+16. [[file:16-totalita.org][La totalità]]. Che cosa si ottiene rinunciando alla ricorsione generale.
+
+** VII. Descrivere invece di fare
+
+17. [@17] [[file:17-piano.org][Il piano]]. Un eval puro che calcola un dato, un apply che lo esegue chiedendo al mondo: la
+    macchina del capitolo 10, divisa in due.
+18. [[file:18-teoremi.org][Teoremi su un piano]]. Poiché il piano è un dato, se ne dimostrano le proprietà prima che parta
+    qualcosa.
+
+** VIII. A bottega
+
+19. [@19] [[file:19-induzione.org][L'induzione]]. Calcolare con un'incognita, e dimostrare per tutti i numeri ragionando su due
+    casi. Il giudice arriva dove comincia bottega, e il libro entra.
+
+* Debiti
+
+Il percorso è quello di SICP, che è pubblicato con licenza [[https://creativecommons.org/licenses/by-sa/4.0/][CC BY-SA 4.0]]; questo libro ne adotta la
+stessa. La prosa è nuova e gli esempi sono riscritti in Emacs Lisp e in Racket, ma l'ordine delle idee e
+molte delle idee stesse sono di Abelson e Sussman. Dove un esempio viene dal loro libro, lo si dice.
+
+C'è stata una prima edizione di questo libro, tutta in Racket; è nella storia del [[https://github.com/avit-io/garzoncello][repository]].

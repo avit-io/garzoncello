@@ -1,0 +1,421 @@
+#+title: 18. Teoremi su un piano
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Il pavimento a scacchi è la prima cosa che si impara a disegnare in prospettiva, ed è facile sbagliarlo.
+Le righe che vanno in profondità convergono tutte a un punto, e fin lì ci arrivano tutti. Il difficile
+sono le righe di traverso: a che distanza metterle, via via che si allontanano. Per generazioni i pittori
+le avevano messe a occhio, stringendo ogni intervallo di un terzo rispetto al precedente, e il pavimento
+veniva sbagliato senza che nessuno potesse dire dove.
+
+Leon Battista Alberti, nel /De pictura/ del 1435, diede la costruzione giusta. E diede anche un modo di
+controllarla, che è la parte che qui interessa. Si tiri una riga per la diagonale di una piastrella: se
+il pavimento è disegnato bene, quella stessa riga è la diagonale di tutte le piastrelle che incontra. Se
+devia, c'è un errore.
+
+Non serve costruire la stanza per saperlo. Lo si verifica sul disegno, con un righello, e ciò che si è
+verificato vale per ogni stanza che da quel disegno verrà fatta. Il capitolo scorso ci ha lasciato in
+mano un disegno. Questo capitolo è il righello.
+
+* Una domanda rimasta
+
+Del programma che metteva in opera volevamo sapere due cose. Che cosa farà: e a questo risponde
+=requests=. E le prove vengono davvero prima della messa in opera?
+
+Per =release= basta un'occhiata: sono due passi in fila. Ma un piano vero ha dei rami, e ogni passo può
+fallire. «Prima» allora non è una proprietà di una lista: è una proprietà di tutti i modi in cui
+l'esecuzione può andare. Vanno elencati.
+
+* Tutte le storie
+
+Chiamiamo /storia/ una delle esecuzioni possibili di un piano: l'elenco di ciò che è stato chiesto al
+mondo, nell'ordine. Ogni voce dice anche com'è andata: =(did request)= se la richiesta è riuscita,
+=(tried request)= se è fallita e il piano è andato avanti lo stesso.
+
+Per ogni forma del piano, le storie si ricavano da quelle delle sue parti.
+
+- =ask=: una storia, con quella richiesta riuscita.
+- =then=: ogni storia del primo, seguita da ogni storia del secondo.
+- =branch=: ogni storia della domanda, seguita da una storia del primo ramo oppure da una del secondo.
+- =attempt=: le storie del piano; e in più quelle in cui si è rotto a un certo punto, perché dopo un
+  =attempt= si prosegue comunque.
+- =bind=: non si sa.
+
+Servono tre attrezzi sulle liste. Il primo dice se tutti gli elementi superano una prova. Il secondo
+applica una procedura a ogni elemento e incolla i risultati; usa =accumulate= del capitolo 5. Il terzo
+accoda ogni storia di un gruppo a ogni storia di un altro.
+
+#+begin_src elisp
+(defun all-p (good-p items)
+  (or (null items)
+      (and (funcall good-p (car items))
+           (all-p good-p (cdr items)))))
+(defun flatmap (f items)
+  (accumulate #'append nil (mapcar f items)))
+(defun each-then (firsts seconds)
+  (flatmap (lambda (h)
+             (mapcar (lambda (k) (append h k)) seconds))
+           firsts))
+#+end_src
+
+#+RESULTS:
+: all-p
+: flatmap
+: each-then
+
+(Emacs ha già =seq-every-p= e =mapcan=, che fanno le prime due cose. Le riscriviamo perché sono tre righe
+ciascuna, e perché così si vede che non c'è niente dentro.)
+
+Poi i modi in cui una storia può rompersi: a ogni passo riuscito, quel passo poteva invece fallire, e
+allora è l'ultimo.
+
+#+begin_src elisp
+(defun failures (history)
+  (cond ((null history) nil)
+        ((tagged-p (car history) 'did)
+         (cons (list (list 'tried (cadr (car history))))
+               (mapcar (lambda (h) (cons (car history) h))
+                       (failures (cdr history)))))
+        (t
+         (mapcar (lambda (h) (cons (car history) h))
+                 (failures (cdr history))))))
+(failures '((did a) (did b)))
+#+end_src
+
+#+RESULTS:
+: failures
+: (((tried a)) ((did a) (tried b)))
+
+Una storia di due passi si può rompere in due modi: al primo, o al secondo dopo che il primo è riuscito.
+
+#+begin_src elisp
+(defun histories (plan)
+  (cond ((tagged-p plan 'ask)
+         (list (list (list 'did (cadr plan)))))
+        ((tagged-p plan 'then)
+         (each-then (histories (cadr plan))
+                    (histories (caddr plan))))
+        ((tagged-p plan 'branch)
+         (each-then (histories (cadr plan))
+                    (append (histories (caddr plan))
+                            (histories (cadddr plan)))))
+        ((tagged-p plan 'attempt)
+         (append (histories (cadr plan))
+                 (flatmap #'failures (histories (cadr plan)))))
+        ((tagged-p plan 'bind)
+         (list (list 'unknown)))
+        (t (list nil))))
+(histories (ret "niente"))
+#+end_src
+
+#+RESULTS:
+: histories
+: (nil)
+
+L'ultimo ramo è quello di =ret=, che non chiede niente: ha una storia sola, vuota. In Emacs Lisp la
+lista vuota si scrive =nil=, e una lista che contiene soltanto la lista vuota si stampa =(nil)=: una
+storia, in cui non è successo niente. Non è la stessa cosa di =nil=, che vorrebbe dire nessuna storia.
+
+Fuori da un =attempt= le storie rotte non si elencano, e non per dimenticanza: lì un passo che fallisce
+ferma il piano, e ciò che è accaduto fin lì è l'inizio di una storia che c'è già.
+
+#+begin_src elisp
+(defvar test-request (process "go test ./..."))
+(defvar deploy-request (process "kubectl apply -f k8s/"))
+(histories release)
+#+end_src
+
+#+RESULTS:
+: test-request
+: deploy-request
+: (((did (process "go test ./...")) (did (process "kubectl apply -f k8s/"))))
+
+Una storia sola, come ci si aspettava. Si noti la forma di =histories=: è la stessa di =perform=, ramo
+per ramo. Ma =perform= percorre /una/ strada, quella che il mondo gli fa prendere. =histories= le percorre
+tutte, e non chiede niente a nessuno.
+
+* Prima
+
+Ora «prima» si può dire con precisione. Una richiesta ne precede un'altra, in un piano, se in ogni
+storia, ogni volta che la seconda è riuscita, la prima era già riuscita.
+
+#+begin_src elisp
+(defun in-order-p (earlier later history seen)
+  (cond ((null history) t)
+        ((eq (car history) 'unknown) nil)
+        ((equal (car history) (list 'did earlier))
+         (in-order-p earlier later (cdr history) t))
+        ((equal (car history) (list 'did later))
+         (and seen
+              (in-order-p earlier later (cdr history) seen)))
+        (t
+         (in-order-p earlier later (cdr history) seen))))
+(defun precedes-p (earlier later plan)
+  (all-p (lambda (history)
+           (in-order-p earlier later history nil))
+         (histories plan)))
+(precedes-p test-request deploy-request release)
+(precedes-p deploy-request test-request release)
+#+end_src
+
+#+RESULTS:
+: in-order-p
+: precedes-p
+: t
+: nil
+
+=in-order-p= scorre una storia ricordando, nel suo ultimo argomento, se la prima richiesta è già
+riuscita. Se incontra la seconda senza averla vista, la storia non è in ordine. Una storia con un punto
+cieco non è in ordine mai: di ciò che non si può leggere non si afferma niente.
+
+Si noti che =release= era stato scritto al capitolo scorso con i suoi due testi, e non con
+=test-request= e =deploy-request=. Non importa: le richieste si confrontano con =equal=, che guarda la
+forma e non l'identità. Due liste scritte uguali sono la stessa richiesta.
+
+Proviamolo su piani meno ovvi. Al capitolo scorso ne avevamo scritto uno prudente, che lancia le prove
+soltanto se c'è qualcosa da provare. Mettiamogli in coda la messa in opera.
+
+#+begin_src elisp
+(defvar careful-release
+  (then (branch (ask (file-exists "go.mod"))
+                (ask test-request)
+                (ret "niente da provare"))
+        (ask deploy-request)))
+(precedes-p test-request deploy-request careful-release)
+(histories careful-release)
+#+end_src
+
+#+RESULTS:
+: careful-release
+: nil
+: (((did (file-exists "go.mod")) (did (process "go test ./...")) (did (process "kubectl apply -f k8s/"))) ((did (file-exists "go.mod")) (did (process "kubectl apply -f k8s/"))))
+
+Falso, e le storie dicono perché. Sono due, e nella seconda il file non c'è, le prove non partono, e si
+mette in opera lo stesso. Chi ha scritto il piano pensava a un progetto senza niente da provare. Il piano
+dice un'altra cosa: se quel file sparisce, per un errore qualunque, ciò che va in produzione non è stato
+provato da nessuno.
+
+E questo è l'errore di chi ha fretta. Le prove ogni tanto falliscono per ragioni che non c'entrano, e
+qualcuno le avvolge in un =attempt= «per non bloccare tutto».
+
+#+begin_src elisp
+(defvar hasty-release
+  (then (attempt (ask test-request))
+        (ask deploy-request)))
+(precedes-p test-request deploy-request hasty-release)
+(histories hasty-release)
+#+end_src
+
+#+RESULTS:
+: hasty-release
+: nil
+: (((did (process "go test ./...")) (did (process "kubectl apply -f k8s/"))) ((tried (process "go test ./...")) (did (process "kubectl apply -f k8s/"))))
+
+Anche qui due storie. Nella seconda le prove sono state /tentate/, sono fallite, e la messa in opera è
+partita. Le prove ci sono, vengono prima, e non contano niente.
+
+Si pensi a come si troverebbero questi due errori senza il piano. Bisognerebbe eseguire il programma in un
+mondo in cui il file manca, e in uno in cui le prove falliscono, e accorgersi che in fondo qualcosa è
+partito. Sono proprio i casi che nessuno prova, perché sono quelli in cui le cose vanno storte.
+=histories= non ha bisogno che vadano storte: sa che possono.
+
+Infine un piano con =bind=.
+
+#+begin_src elisp
+(precedes-p test-request deploy-request tag-release)
+#+end_src
+
+#+RESULTS:
+: nil
+
+Falso, anche se =tag-release= non mette in opera niente. È una risposta prudente: dove c'è un punto cieco
+non si promette. È il prezzo di =bind=, visto dal lato di chi dimostra.
+
+* Dal controllo al teorema
+
+Fin qui abbiamo chiamato =precedes-p= a mano, e una cosa che si chiama a mano prima o poi ci si dimentica
+di chiamarla. Ma abbiamo un giudice, e dal capitolo 15 sa accettare una definizione soltanto se una certa
+espressione, calcolata, dà il valore dichiarato. Mettiamo nell'ambiente della macchina i piani e la
+procedura, e scriviamo la proprietà come un tipo.
+
+#+begin_src elisp
+(define-variable 'precedes? #'precedes-p the-env)
+(define-variable 'tests test-request the-env)
+(define-variable 'deploy deploy-request the-env)
+(define-variable 'release release the-env)
+(define-variable 'hasty-release hasty-release the-env)
+#+end_src
+
+#+RESULTS:
+: precedes?
+: tests
+: deploy
+: release
+: hasty-release
+
+Dentro la macchina i nomi sono quelli di Scheme, con il punto di domanda, perché la macchina del capitolo
+10 è un piccolo Scheme; =precedes?= è legato alla procedura di Emacs, che la macchina applica come una
+primitiva, come =even?= al capitolo scorso.
+
+#+begin_src elisp
+(run '(claim tested-first
+        (Equal (precedes? tests deploy release) t)))
+(run '(define tested-first refl))
+#+end_src
+
+#+RESULTS:
+: tested-first
+: tested-first
+
+Accettata. =tested-first= è una dimostrazione che in =release= le prove precedono la messa in opera, e sta
+nel programma accanto al piano di cui parla.
+
+#+begin_src elisp
+(run '(claim hasty-tested-first
+        (Equal (precedes? tests deploy hasty-release) t)))
+(run '(define hasty-tested-first refl))
+#+end_src
+
+#+RESULTS:
+: hasty-tested-first
+: *** Eval error ***  refl non dimostra (Equal (precedes? tests deploy hasty-release) t)
+
+Rifiutata. E si badi a che cosa è successo, e a che cosa no. Non è partita una messa in opera che poi è
+fallita. Non è partito niente: nessun processo, nessuna richiesta. Il programma che contiene quel piano e
+quella dichiarazione non supera il controllo, come non lo superava quello che sommava un numero a un
+testo.
+
+* Perché basta calcolare
+
+Al capitolo 15 =refl= si fermava davanti a «per ogni /n/». Qui ha dimostrato una proprietà di /tutte/ le
+esecuzioni di un piano. Come mai è bastato calcolare?
+
+Perché le esecuzioni possibili di un piano senza =bind= sono in numero finito, e stanno scritte nel
+piano. Ogni =branch= ne raddoppia al più il numero, ogni =attempt= ne aggiunge qualcuna; nessuna forma ne
+produce infinite. «Per ogni storia» è allora una domanda su una lista, e a una lista si può chiedere
+tutto.
+
+E si regge su ciò che si è costruito nei capitoli scorsi, pezzo per pezzo. Il piano è un dato, perché
+calcolarlo non agisce. Il calcolo del piano finisce, perché il linguaggio è totale; finisce =histories=,
+che scende nella struttura del piano; finisce =precedes-p=. Il giudice può eseguirli senza timore, e la
+sua risposta è una dimostrazione perché in un linguaggio totale un programma del tipo giusto lo è.
+
+(Qui, per la verità, =histories= e =precedes-p= sono scritte in Emacs Lisp, che totale non è, e il
+nostro giudice si fida di loro. Che terminino lo vediamo noi, guardandole: ogni chiamata ricorsiva
+scende su un pezzo del piano o della storia. È il controllo che al capitolo 16 abbiamo visto fare a
+bottega, fatto a occhio. Nel prossimo capitolo lo farà bottega.)
+
+Dove un piano dipende da qualcosa che non si conosce ancora, per esempio da quale cartella di sorgenti gli
+verrà data, calcolare non basta più, e si torna alle due strade del capitolo 15. Un giudice più capace del
+nostro percorre la prima: calcola con l'incognita fin dove può. E poiché le storie non guardano dentro le
+richieste, ma soltanto in che ordine vengono fatte, di solito può fino in fondo: lo stesso teorema vale
+«per ogni sorgente».
+
+* Che cosa un teorema così non dice
+
+Conviene essere precisi su ciò che si è dimostrato, perché è meno di quanto il nome promette.
+
+Si è dimostrato che in ogni storia la richiesta delle prove riesce prima che riesca quella della messa in
+opera. È una proprietà della /forma/ del piano. Non si è dimostrato:
+
+- che =go test= provi qualcosa. Una suite di prove vuota riesce sempre;
+- che il gestore faccia ciò che la richiesta dice, e soltanto quello. Era l'ultimo esercizio del capitolo
+  scorso;
+- che dopo la messa in opera il servizio sia in piedi. Il comando può riuscire, e il servizio cadere un
+  minuto dopo.
+
+Il teorema parla del piano; del mondo non sa niente, e non finge di sapere. Per sapere com'è il mondo c'è
+un modo solo, ed è andare a guardare, e nessun tipo lo fa al posto nostro. Si è guadagnato questo: gli
+errori di ordine, di rami dimenticati, di fallimenti ignorati, che sono errori nostri e non del mondo, non
+arrivano più all'esecuzione.
+
+* In controluce: un dato, e chi lo legge
+
+Si contino le procedure che in questi due capitoli hanno percorso un piano.
+
+| chi          | che cosa ne ricava                            | tocca il mondo |
+|--------------+-----------------------------------------------+----------------|
+| =perform=    | un esito, per la strada che il mondo sceglie  | sì             |
+| =requests=   | che cosa potrà essere chiesto                 | no             |
+| =histories=  | tutte le strade possibili                     | no             |
+| =precedes-p= | una proprietà di tutte le strade              | no             |
+
+Quattro letture dello stesso dato, e hanno tutte la forma di =m-eval=: un ramo per ogni specie di cosa, e
+una chiamata ricorsiva per ogni parte. È la forma che aveva anche =infer=, che leggeva un programma e ne
+ricavava un tipo.
+
+Al capitolo 6 si era scoperto che un programma è un dato, e al 10 che chi ha il dato in mano può
+scrivergli una macchina. Qui la stessa idea ha preso un'altra piega. Di macchine se ne possono scrivere
+molte, e non tutte devono /eseguire/. Una esegue, una elenca, una dimostra. Finché le azioni stavano
+dentro le procedure, come in =release-now=, la sola lettura possibile era la prima.
+
+* Altrove
+
+*Dimostrare su tutte le strade* è ciò che fa il compilatore di Rust quando controlla i prestiti: per ogni
+percorso che l'esecuzione può prendere dentro una funzione, verifica che un dato non venga usato dopo
+essere stato ceduto. Chi programma in Rust conosce bene il momento in cui il compilatore indica un ramo a
+cui non aveva pensato. È lo stesso momento di =careful-release=.
+
+*I modelli.* Per i sistemi fatti di molte macchine che si parlano c'è un mestiere a parte, la verifica dei
+modelli. Si descrive il protocollo in un linguaggio apposta, e uno strumento ne esplora tutti gli stati
+raggiungibili cercandone uno che viola una proprietà. Con TLA+, di Leslie Lamport, sono stati trovati
+errori in protocolli già in produzione, che si manifestavano soltanto dopo decine di passi in un ordine
+preciso. Il limite è che il modello è un documento a parte, e niente garantisce che il programma gli
+somigli. Qui il piano di cui si dimostra e il piano che si esegue sono lo stesso valore.
+
+*L'ordine dichiarato.* Nei sistemi che eseguono le prove e le messe in opera a ogni modifica, l'ordine dei
+lavori si scrive di solito in un file di configurazione, dicendo di ciascuno quali altri devono essere
+finiti prima:
+
+#+begin_example
+deploy:
+  needs: [test]
+#+end_example
+
+Non è una dimostrazione, ma è un'idea che merita attenzione: l'ordine non è scritto come sequenza di
+passi. È ricavato da ciò di cui ciascuno ha bisogno. È anche l'idea di =make=, e di =use-package= quando
+gli si dice con =:after= quale pacchetto deve essere caricato prima di un altro.
+
+* Alla prova
+
+1. Si ripari =careful-release= in modo che =precedes-p= risponda vero, senza togliere il =branch=. Ci sono
+   almeno due modi, e dicono due cose diverse su che cosa fare di un progetto senza prove.
+
+2. Si scriva =never-p=, che dice se una richiesta non riesce in nessuna storia di un piano, e
+   =at-most-once-p=. Si trovi per ciascuna un piano che la soddisfa e uno che no.
+
+3. Quante storie ha un piano fatto di dieci =branch= in fila? E di dieci =attempt=? Si verifichi con
+   =length=. Che cosa dice questo sul costo di una dimostrazione fatta calcolando?
+
+4. Si aggiunga a =histories= la forma =or-else= dell'esercizio 2 del capitolo scorso. In quali storie il
+   secondo piano viene eseguito, e che cosa c'è prima di lui?
+
+5. =hasty-release= è rifiutato perché le prove sono soltanto tentate. Si scriva un piano in cui un
+   =attempt= sta al posto giusto, per esempio intorno a una pulizia finale che può fallire senza danno,
+   e si dimostri che l'ordine è rispettato.
+
+6. Si scriva una procedura che, dato un numero di versione, restituisce un piano che prova, etichetta e
+   mette in opera, senza =bind=. Si dimostri l'ordine per tre versioni diverse. Perché tre dimostrazioni
+   non fanno un «per ogni versione»? Che cosa servirebbe al giudice per farne una sola?
+
+7. =in-order-p= risponde falso davanti a ='unknown=. Si provi a farlo rispondere vero, e si costruisca un
+   piano sbagliato che a quel punto verrebbe accettato.
+
+8. Più difficile: una proprietà che riguarda i fallimenti. «Se la messa in opera fallisce, il ripristino
+   viene tentato.» Che cosa manca alle nostre storie per poterla dire?
+
+* Fine della settima parte
+:PROPERTIES:
+:UNNUMBERED: t
+:END:
+
+Il linguaggio che non sapeva fare niente ora fa, senza che gli si sia restituito l'assegnamento:
+descrive, e qualcun altro agisce. E di ciò che ha descritto si dimostra qualcosa prima che accada.
+
+Ma le dimostrazioni di queste pagine sono tutte dello stesso genere: si calcola, e si guarda che cosa
+esce. Funziona finché non c'è niente di ignoto. Al capitolo 15 =refl= si era fermato davanti a «per ogni
+/n/», e qui tre dimostrazioni per tre versioni non ne hanno fatta una per tutte. Al nostro giudice manca
+un modo di ragionare su un valore che non conosce. Quel modo esiste, ed è una vecchia conoscenza: la
+ricorsione.
+
+→ [[file:19-induzione.org][19. L'induzione]]

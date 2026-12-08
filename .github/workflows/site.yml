@@ -1,5 +1,5 @@
 # The site, https://avit-io.github.io/garzoncello/: nix build .#site, then GitHub Pages.
-# The build is the one of nix flake check: every example of the book is evaluated.
+# The site exports the Org book to HTML; nix flake check is what evaluates every example.
 # ponytail: run by hand until Pages is on (Settings → Pages → Source: GitHub Actions); then add
 #   push: { branches: [main] }
 name: site

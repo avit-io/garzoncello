@@ -1,0 +1,668 @@
+#+title: 3. Procedure come valori
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Quando in bottega una figura doveva tornare su più pareti, non la si ridisegnava ogni volta. La si
+tracciava una volta sola su un grande foglio, il cartone, e se ne foravano i contorni con un ago;
+poi si appoggiava il foglio al muro e vi si batteva sopra un sacchetto di polvere di carbone.
+Sull'intonaco restava la figura, a puntini. Lo stesso cartone poteva servire per un angelo a Firenze
+e, anni dopo, per un altro in una chiesa di provincia.
+
+Il cartone non è un disegno: è ciò che hanno in comune molti disegni, reso un oggetto che si può
+arrotolare, prestare, conservare. In questo capitolo facciamo la stessa cosa con le procedure.
+Finora hanno ricevuto numeri e restituito numeri. Ora riceveranno e restituiranno altre procedure,
+e potremo dare un nome non più a un calcolo, ma alla forma che molti calcoli condividono. Qui i due
+registri di Emacs Lisp, incontrati al capitolo 1, smettono di essere una curiosità.
+
+* Tre somme che si somigliano
+
+La somma degli interi da /a/ a /b/:
+
+#+begin_src elisp
+(defun sum-integers (a b)
+  (if (> a b)
+      0
+    (+ a (sum-integers (+ a 1) b))))
+(sum-integers 1 10)
+#+end_src
+
+#+RESULTS:
+: sum-integers
+: 55
+
+La somma dei loro cubi:
+
+#+begin_src elisp
+(defun cube (x) (* x x x))
+(defun sum-cubes (a b)
+  (if (> a b)
+      0
+    (+ (cube a) (sum-cubes (+ a 1) b))))
+(sum-cubes 1 10)
+#+end_src
+
+#+RESULTS:
+: cube
+: sum-cubes
+: 3025
+
+(3025 è il quadrato di 55, e non per caso: la somma dei primi cubi è sempre il quadrato della somma
+dei primi numeri. Lo sapeva già Nicomaco, nel primo secolo.)
+
+E una somma più strana, che Leibniz trovò nel 1674: 1/(1·3) + 1/(5·7) + 1/(9·11) + …, che si
+avvicina, molto lentamente, a un ottavo di π.
+
+#+begin_src elisp
+(defun pi-sum (a b)
+  (if (> a b)
+      0
+    (+ (/ 1.0 (* a (+ a 2)))
+       (pi-sum (+ a 4) b))))
+(* 8 (pi-sum 1 1000))
+#+end_src
+
+#+RESULTS:
+: pi-sum
+: 3.139592655589783
+
+Si mettano le tre procedure una sull'altra, in controluce, come tre fogli. Coincidono quasi
+dappertutto. Cambiano due cose sole: che cosa si fa a ogni numero prima di sommarlo, e come si passa
+al numero successivo. Tutto il resto è lo stesso disegno, ricopiato tre volte.
+
+Un matematico per questo disegno ha un segno, Σ, e proprio perché ce l'ha può ragionare sulle somme
+in generale invece che su ciascuna. A noi serve l'equivalente.
+
+* Il cartone
+
+Si tratta di forare il disegno nei due punti in cui cambia, e di fare di quei due punti dei
+parametri. In Racket si scrive così:
+
+#+begin_src racket
+(define (sum term a next b)
+  (if (> a b)
+      0
+      (+ (term a)
+         (sum term (next a) next b))))
+#+end_src
+
+#+RESULTS:
+
+=term= e =next= sono parametri come =a= e =b=. Soltanto, al loro posto non arriveranno numeri ma
+procedure, e infatti nel corpo compaiono in testa a una parentesi: =(term a)=, =(next a)=. Per
+Racket non c'è niente di nuovo: la prima parte di una combinazione si valuta come le altre, e un
+parametro ha per valore ciò che gli è stato dato.
+
+In Emacs Lisp i due parametri si chiameranno =term-fn= e =next-fn=, e il perché è la lezione di
+questo paragrafo. Scritta come in Racket, la procedura si definisce senza protestare, e protesta
+appena la si usa:
+
+#+begin_src elisp
+(defun sum (term-fn a next-fn b)
+  (if (> a b)
+      0
+    (+ (term-fn a)
+       (sum term-fn (next-fn a) next-fn b))))
+(sum #'cube 1 (lambda (n) (+ n 1)) 10)
+#+end_src
+
+#+RESULTS:
+: sum
+: *** Eval error ***  Symbol’s function definition is void: term-fn
+
+È la regola dei due registri del capitolo 1. In =(term-fn a)= Emacs Lisp non valuta =term-fn=: cerca
+la procedura che si chiama =term-fn=, nella colonna delle procedure, e non la trova. La procedura
+che gli abbiamo passato sta nel /valore/ del parametro, nell'altra colonna. Per applicarla bisogna
+dirlo, con =funcall=:
+
+#+begin_src elisp
+(defun sum (term-fn a next-fn b)
+  (if (> a b)
+      0
+    (+ (funcall term-fn a)
+       (sum term-fn (funcall next-fn a) next-fn b))))
+#+end_src
+
+#+RESULTS:
+: sum
+
+E il nome? Se il parametro si fosse chiamato =term=, come in Racket, l'errore non sarebbe stato
+quello: nella colonna delle procedure di Emacs, sotto =term=, c'è già qualcosa, il terminale
+(=M-x term=). =(term a)= non avrebbe chiesto il primo termine della somma: avrebbe aperto un
+terminale. Un parametro non nasconde mai una procedura con lo stesso nome, ed è questo, in Emacs
+Lisp, il rovescio del vantaggio: chi scrive =(term a)= intendendo il parametro chiama la procedura.
+=funcall= rende l'intenzione esplicita, e i nomi con =-fn= la rendono visibile.
+
+Le tre somme ora si dicono in una riga ciascuna.
+
+#+begin_src elisp
+(defun inc (n) (+ n 1))
+(sum #'identity 1 #'inc 10)
+(sum #'cube 1 #'inc 10)
+#+end_src
+
+#+RESULTS:
+: inc
+: 55
+: 3025
+
+=identity=, la procedura che restituisce ciò che riceve, Emacs la conosce già; in Racket va scritta,
+o presa dalla libreria. E per passare =cube= come valore si scrive =#'cube=, «la procedura che si
+chiama cube». Ecco il prezzo dei due registri, tutto intero: =#'= dove si passa una procedura,
+=funcall= dove la si chiama. In Racket nessuno dei due:
+
+#+begin_src racket
+(define (inc n) (+ n 1))
+(define (cube x) (* x x x))
+(sum cube 1 inc 10)
+#+end_src
+
+#+RESULTS:
+: 3025
+
+Il prezzo è piccolo, e si paga solo quando una procedura viaggia come valore, cioè in questo
+capitolo più che in tutti gli altri. Altrove, il registro delle procedure fa sì che un parametro
+chiamato =list= o =length= non nasconda le procedure con quei nomi: un vantaggio piccolo anche lui.
+
+#+begin_src elisp
+(defun pi-sum (a b)
+  (cl-labels ((pi-term (x) (/ 1.0 (* x (+ x 2))))
+              (pi-next (x) (+ x 4)))
+    (sum #'pi-term a #'pi-next b)))
+(* 8 (pi-sum 1 1000))
+#+end_src
+
+#+RESULTS:
+: pi-sum
+: 3.139592655589783
+
+Le procedure d'aiuto di =cl-labels= stanno nel registro delle procedure, dentro il suo corpo; =#'=
+le va a prendere lì.
+
+Una procedura che ne riceve altre come argomenti si dice /di ordine superiore/. Il nome è più
+solenne della cosa.
+
+* Procedure senza nome
+
+Nell'ultima definizione c'è un fastidio. Per dire «avanza di quattro» abbiamo dovuto inventare un
+nome, =pi-next=, che serve una volta e poi mai più. Quando in un conto serve il numero 4 lo si
+scrive, senza prima battezzarlo. Lo stesso si può fare con una procedura.
+
+#+begin_src elisp
+(functionp (lambda (x) (+ x 4)))
+#+end_src
+
+#+RESULTS:
+: t
+
+Si legge: la procedura che, dato =x=, restituisce =x= più 4. =lambda= è una forma speciale; il suo
+valore è una procedura, che non ha nome e non ne ha bisogno. (Come Emacs scrive una procedura
+quando la si guarda dipende dalla sua versione, ed è poco istruttivo: per questo il libro chiede
+piuttosto se è una procedura.) La si usa dove serve.
+
+#+begin_src elisp
+((lambda (x) (+ x 4)) 10)
+(defun pi-sum (a b)
+  (sum (lambda (x) (/ 1.0 (* x (+ x 2))))
+       a
+       (lambda (x) (+ x 4))
+       b))
+(* 8 (pi-sum 1 1000))
+#+end_src
+
+#+RESULTS:
+: 14
+: pi-sum
+: 3.139592655589783
+
+Una =lambda= si passa così com'è, senza =#'=: è già un valore. (Si può scrivere =#'(lambda ...)=, e
+nel codice vecchio di Emacs lo si trova spesso; oggi non serve.)
+
+La lettera viene da Alonzo Church, che negli anni Trenta, prima che esistesse un calcolatore,
+studiò che cosa si può calcolare usando soltanto funzioni, e per scriverle scelse la λ. Lisp ne
+ereditò il nome e l'idea.
+
+E ora una piccola rivelazione su ciò che abbiamo fatto fin dal primo capitolo. In Racket queste due
+scritture sono la stessa cosa:
+
+#+begin_src racket :eval no
+(define (square x) (* x x))
+(define square (lambda (x) (* x x)))
+#+end_src
+
+e in Emacs Lisp lo sono queste due:
+
+#+begin_src elisp :eval no
+(defun square (x) (* x x))
+(defalias 'square (lambda (x) (* x x)))
+#+end_src
+
+=defun= è un'abbreviazione: mette una =lambda= nel registro delle procedure, sotto un nome. Racket
+ha un registro solo e un =define= solo; Emacs Lisp ne ha due, e per ciascuno una parola. Ma in tutti
+e due dal primo capitolo diamo nomi a delle =lambda= senza saperlo.
+
+Con =lambda= si può scrivere una cosa che sembra chiedere strumenti ben più pesanti: l'area sotto
+una curva. La si approssima sommando tanti rettangoli sottili, e la somma ce l'abbiamo già.
+
+#+begin_src elisp
+(defun integral (f a b dx)
+  (* (sum f
+          (+ a (/ dx 2.0))
+          (lambda (x) (+ x dx))
+          b)
+     dx))
+(integral #'cube 0 1 0.01)
+(integral #'cube 0 1 0.001)
+#+end_src
+
+#+RESULTS:
+: integral
+: 0.24998750000000042
+: *** Eval error ***  Lisp nesting exceeds ‘max-lisp-eval-depth’: 1601
+
+Il valore esatto è un quarto. Il primo si avvicina; il secondo, con mille rettangoli, sbatte contro
+il soffitto del capitolo 2: =sum= descrive un processo ricorsivo, mille somme in sospeso sono troppe
+per la pila di Emacs Lisp. Racket non se ne accorge:
+
+#+begin_src racket
+(define (integral f a b dx)
+  (* (sum f
+          (+ a (/ dx 2.0))
+          (lambda (x) (+ x dx))
+          b)
+     dx))
+(integral cube 0 1 0.001)
+#+end_src
+
+#+RESULTS:
+: 0.249999875000001
+
+In Emacs Lisp il rimedio è quello del capitolo 2: una =sum= che descrive un processo iterativo,
+scritta con =named-let=. Il cartone non cambia, cambia come lo si batte sul muro.
+
+#+begin_src elisp
+(defun sum (term-fn a next-fn b)
+  (named-let iter ((a a) (total 0))
+    (if (> a b)
+        total
+      (iter (funcall next-fn a) (+ total (funcall term-fn a))))))
+(integral #'cube 0 1 0.001)
+#+end_src
+
+#+RESULTS:
+: sum
+: 0.24999987500000073
+
+A =integral= si può dare qualunque funzione: è un attrezzo che lavora su altri attrezzi.
+
+* Nomi per un momento
+
+Capita di volere un nome che duri solo il tempo di un'espressione, per non scrivere due volte lo
+stesso conto. C'è una forma apposta, =let=.
+
+#+begin_src elisp
+(defun cylinder-area (r h)
+  (let ((base (* float-pi r r))
+        (side (* 2 float-pi r h)))
+    (+ base base side)))
+(cylinder-area 1 2)
+#+end_src
+
+#+RESULTS:
+: cylinder-area
+: 18.84955592153876
+
+Dentro il =let=, e solo lì, =base= e =side= hanno un valore. (Racket scrive le coppie del =let= fra
+quadre, =[base ...]=; Emacs Lisp fra tonde.) Ma non è una cosa nuova nemmeno questa. Un nome che
+vale qualcosa soltanto dentro un corpo lo conosciamo già: è un parametro. =let= è un altro modo di
+scrivere una =lambda= applicata subito.
+
+#+begin_src elisp
+((lambda (base side)
+   (+ base base side))
+ (* float-pi 1 1)
+ (* 2 float-pi 1 2))
+#+end_src
+
+#+RESULTS:
+: 18.84955592153876
+
+È la seconda volta in poche pagine che una forma in apparenza nuova si rivela un vestito di una che
+avevamo. Il linguaggio ha un nocciolo molto piccolo, e buona parte di ciò che si vede in superficie
+è comodità. Converrà ricordarsene al capitolo 10, quando il nocciolo dovremo scriverlo noi: sarà
+breve per questa ragione.
+
+* Procedure che fabbricano procedure
+
+Una procedura può ricevere procedure. Può anche restituirne.
+
+#+begin_src elisp
+(defun adder (n)
+  (lambda (x) (+ x n)))
+(defvar add5 (adder 5))
+(funcall add5 10)
+(funcall (adder 100) 1)
+#+end_src
+
+#+RESULTS:
+: adder
+: add5
+: 15
+: 101
+
+=adder= non somma: fabbrica sommatori. =(adder 5)= è una procedura, e la si può tenere da parte con
+un nome, oppure usarla sul posto. Si noti che in Emacs Lisp anche qui serve =funcall=: =add5= ha un
+valore, non una procedura nel suo registro. Se la si vuole chiamare come le altre, la si mette
+nell'altro registro:
+
+#+begin_src elisp
+(defalias 'add5 (adder 5))
+(add5 10)
+#+end_src
+
+#+RESULTS:
+: add5
+: 15
+
+In Racket la distinzione non c'è, e la procedura fabbricata si mette direttamente in testa a una
+parentesi:
+
+#+begin_src racket
+(define (adder n)
+  (lambda (x) (+ x n)))
+(define add5 (adder 5))
+(add5 10)
+((adder 100) 1)
+#+end_src
+
+#+RESULTS:
+: 15
+: 101
+
+L'ultima riga in Emacs Lisp non si può scrivere. In testa a una parentesi Emacs Lisp accetta un nome
+o una =lambda= scritta lì, non un'espressione qualunque:
+
+#+begin_src elisp
+((adder 100) 1)
+#+end_src
+
+#+RESULTS:
+: *** Eval error ***  Invalid function: (adder 100)
+
+Una domanda sorge da sola. Quando =add5= viene chiamata, =adder= ha finito da un pezzo. Dove ha
+trovato =n=? Il modello di sostituzione risponde senza scomporsi: applicare =adder= a 5 vuol dire
+mettere 5 al posto di =n= nel corpo, e il corpo è =(lambda (x) (+ x n))=. Dunque =add5= è
+=(lambda (x) (+ x 5))=: il 5 c'è scritto dentro. Una procedura che si porta dietro i valori del luogo
+in cui è nata si chiama /chiusura/. È la visibilità lessicale del capitolo scorso, vista dall'altro
+capo: allora una procedura interna vedeva i nomi di quella che la conteneva; ora continua a vederli
+anche dopo che quella è tornata.
+
+Qui Emacs Lisp ha una storia da raccontare. Per trent'anni le sue procedure non si sono portate
+dietro niente: un nome si cercava non dove la procedura era nata, ma dove veniva chiamata. Quella
+regola vive ancora, nei file che non cominciano con =lexical-binding: t=, e la si può vedere
+chiedendo a =eval= di valutare alla vecchia maniera (il secondo argomento, =nil=):
+
+#+begin_src elisp
+(eval '(funcall (let ((n 5)) (lambda (x) (+ x n))) 10) nil)
+(eval '(funcall (let ((n 5)) (lambda (x) (+ x n))) 10) t)
+#+end_src
+
+#+RESULTS:
+: *** Eval error ***  Symbol’s value as variable is void: n
+: 15
+
+Alla vecchia maniera, quando la procedura viene chiamata il =let= è finito, e =n= non c'è più. Con
+la regola lessicale, la procedura l'ha portato con sé. Il capitolo 8 dirà perché la vecchia regola
+esiste ancora e a che cosa serve; fino ad allora, in questo libro, vale sempre la nuova.
+
+Con questo attrezzo si possono costruire procedure a partire da procedure, come si costruiscono
+numeri a partire da numeri.
+
+#+begin_src elisp
+(defun compose (f g)
+  (lambda (x) (funcall f (funcall g x))))
+(defalias 'square-then-inc (compose #'inc #'square))
+(square-then-inc 6)
+(funcall (compose #'square #'inc) 6)
+#+end_src
+
+#+RESULTS:
+: compose
+: square-then-inc
+: 37
+: 49
+
+* Un vecchio lavoro, rifatto
+
+Chi ha una calcolatrice con il tasto del coseno può fare un esperimento: scrivere un numero
+qualunque e premere il tasto, ancora e ancora. Le cifre ballano, poi si calmano, e infine si fermano
+su 0,739. Quel numero è un /punto fisso/ del coseno: un /x/ tale che cos /x/ = /x/. Premere di nuovo
+non cambia più niente.
+
+Premere un tasto finché il risultato non si muove più è un procedimento, e si può scrivere per una
+funzione qualunque.
+
+#+begin_src elisp
+(defvar tolerance 0.00001)
+(defun fixed-point (f first-guess)
+  (cl-labels ((close-enough-p (v1 v2)
+                (< (absolute (- v1 v2)) tolerance)))
+    (named-let try ((guess first-guess))
+      (let ((next (funcall f guess)))
+        (if (close-enough-p guess next)
+            next
+          (try next))))))
+(fixed-point #'cos 1.0)
+#+end_src
+
+#+RESULTS:
+: tolerance
+: fixed-point
+: 0.7390822985224024
+
+Che cosa c'entra con noi? La radice di /x/ è il numero /y/ per cui /y/ · /y/ = /x/, cioè per cui /y/
+= /x/ / /y/. È un punto fisso della funzione che manda /y/ in /x/ / /y/. Purtroppo premendo quel tasto le
+cifre non si calmano mai: da un tentativo /y/ si va a /x/ / /y/, e da lì si torna esattamente a /y/,
+avanti e indietro per sempre.
+
+Il rimedio è non saltare fino in fondo: fermarsi a metà strada fra dove si è e dove la funzione
+vorrebbe portarci. Si chiama /smorzare/, e si applica a qualunque funzione, quindi è una procedura
+che prende una funzione e ne restituisce un'altra.
+
+#+begin_src elisp
+(defun average-damp (f)
+  (lambda (x) (average x (funcall f x))))
+(funcall (average-damp #'square) 10)
+#+end_src
+
+#+RESULTS:
+: average-damp
+: 55
+
+Ed ecco la radice quadrata.
+
+#+begin_src elisp
+(defun square-root (x)
+  (fixed-point (average-damp (lambda (y) (/ x y)))
+               1.0))
+(square-root 2)
+#+end_src
+
+#+RESULTS:
+: square-root
+: 1.4142135623746899
+
+Si confronti con quella del primo capitolo. Là c'erano cinque procedure, e il metodo stava sparso
+fra tutte. Qui la definizione dice in una riga che cosa si sta facendo: si cerca un punto fisso, di
+una funzione smorzata, che è /y/ ↦ /x/ / /y/. Le tre idee hanno tre nomi, e ciascuna si può riusare da
+sola. Per la radice cubica cambia soltanto la funzione.
+
+#+begin_src elisp
+(defun cube-root (x)
+  (fixed-point (average-damp (lambda (y) (/ x (square y))))
+               1.0))
+(cube-root 27)
+#+end_src
+
+#+RESULTS:
+: cube-root
+: 2.9999972321057697
+
+Il programma è lo stesso del primo capitolo, e fa gli stessi conti. Quello che è cambiato è quanto
+del nostro pensiero vi si legge.
+
+Un ultimo esempio, per misurare fin dove si arriva. La derivata non è un numero: è un'operazione che
+da una funzione ne ricava un'altra. Detta così, è già una procedura.
+
+#+begin_src elisp
+(defvar deriv-step 0.00001)
+(defun deriv (g)
+  (lambda (x)
+    (/ (- (funcall g (+ x deriv-step)) (funcall g x))
+       deriv-step)))
+(funcall (deriv #'cube) 5)
+#+end_src
+
+#+RESULTS:
+: deriv-step
+: deriv
+: 75.00014999664018
+
+La derivata di /x/³ è 3 /x/², che in 5 vale 75. (SICP chiama quel passo =dx=. Qui ha un nome lungo,
+e non per gusto: un nome dato con =defvar= cambia il comportamento di ogni =let= che usi lo stesso
+nome, in tutto Emacs, e =integral= ha un parametro =dx= di cui il compilatore si lamenterebbe. Il
+capitolo 8 lo spiegherà; per ora vale la cautela del capitolo 1, nomi lunghi per =defvar=.)
+
+* Cittadini di prima classe
+
+Christopher Strachey, negli anni Sessanta, propose di distinguere in un linguaggio i cittadini di
+prima classe da quelli di seconda. I primi sono le cose a cui il linguaggio non pone restrizioni:
+
+- possono avere un nome;
+- possono essere passate come argomenti;
+- possono essere restituite come risultati;
+- possono stare dentro una struttura di dati.
+
+In quasi tutti i linguaggi i numeri godono di tutti e quattro i diritti. In Lisp ne godono anche le
+procedure, dal 1958. In Emacs Lisp con un'avvertenza di forma, =#'= e =funcall=, ma non di sostanza:
+i diritti sono tutti e quattro. Dei primi tre abbiamo fatto uso in questo capitolo; il quarto
+aspetta che ci siano le strutture di dati, e cominciano alla prossima pagina.
+
+* In controluce: che cosa fa eval con una lambda
+
+Fino al capitolo scorso si poteva pensare che le procedure fossero un altro genere di cosa rispetto
+ai valori: stavano in testa alle parentesi, e i valori stavano dietro. Ora sappiamo che non c'è un
+altro genere. Guardiamo che cosa questo chiede alle due regole.
+
+A *eval* chiede una forma speciale in più. Davanti a =(lambda (x) (+ x n))= eval non deve valutare
+il corpo: non può, =x= non ha ancora un valore. Deve /fabbricare/ un oggetto, la procedura,
+mettendoci dentro tre cose: i parametri, il corpo così com'è, e un modo per ritrovare i nomi del
+luogo di nascita, come =n=. Con la sostituzione, il terzo ingrediente è già sciolto nel corpo; al
+capitolo 8 dovremo conservarlo a parte, e si chiamerà ambiente. (La vecchia regola di Emacs Lisp è
+esattamente un eval che il terzo ingrediente non lo conserva.)
+
+Ad *apply* non chiede niente di nuovo. Riceve quell'oggetto, ne prende i parametri e il corpo, e
+valuta il corpo con gli argomenti al loro posto, come ha sempre fatto.
+
+E qui il capitolo 1 mostra a che cosa serviva. In Racket la prima parte di una combinazione viene
+valutata come tutte le altre: per questo si può scrivere =((adder 5) 10)=, eval valuta la testa, ne
+esce una procedura, e apply la applica. Emacs Lisp la testa non la valuta: la guarda, e se è un nome
+cerca nel registro delle procedure. Per questo serve =funcall=, che è proprio un /apply/ messo a
+disposizione di chi scrive: riceve una procedura come valore, e la applica. Le due macchine fanno le
+stesse cose; Emacs Lisp ne rende visibile un ingranaggio in più.
+
+Nel valutatore che scriveremo, tutto questo capitolo sarà due righe: una in eval, che davanti a una
+=lambda= costruisce la procedura, e una in apply, che la apre.
+
+* Altrove
+
+Le procedure come valori sono l'idea di Lisp che più ha viaggiato. Oggi le hanno quasi tutti, ma
+ciascuno a modo suo, e i modi sono istruttivi.
+
+*JavaScript* le ha per intero, e non è un caso: nel 1995 Brendan Eich fu assunto da Netscape con la
+promessa che avrebbe messo Scheme nel browser. Poi gli fu chiesto che somigliasse a Java, ma sotto
+la sintassi il cuore rimase quello.
+
+#+begin_example
+const adder = n => x => x + n;
+const add5 = adder(5);
+add5(10)                      // 15
+#+end_example
+
+*Python* ha =lambda=, ma zoppa: il corpo può essere una sola espressione.
+
+#+begin_example
+add5 = lambda x: x + 5        # va bene
+lambda x: if x < 0: ...       # errore di sintassi
+#+end_example
+
+La ragione è quella incontrata nel primo capitolo. In Python =if=, =while= e l'assegnamento sono
+istruzioni, e un'istruzione non può stare dentro un'espressione; dunque non può stare dentro una
+=lambda=. Dove tutto è espressione, il problema non si pone. Le scelte di un linguaggio si tengono
+l'una con l'altra più di quanto sembri.
+
+*C* ha i puntatori a funzione: una funzione si può passare e restituire, ma non la si può
+/fabbricare/ mentre il programma gira. Non c'è modo di scrivere =adder=, perché non c'è dove mettere
+=n=. Ci sono le funzioni come valori, ma mancano le chiusure, ed è la metà che conta. L'Emacs Lisp
+dei primi trent'anni stava, curiosamente, a metà strada: =lambda= c'era, le chiusure no.
+
+E fra i due Lisp:
+
+| Emacs Lisp                                      | Racket                         |
+|-------------------------------------------------+--------------------------------|
+| =(funcall term-fn a)=                           | =(term a)=                     |
+| =#'cube= per passare una procedura con un nome  | =cube=                         |
+| =cl-labels= per le procedure interne            | =define= interno               |
+| =((adder 5) 10)= non si scrive                  | =((adder 5) 10)=               |
+| chiusure con =lexical-binding: t=               | chiusure sempre                |
+
+* Alla prova
+
+1. La prima =sum= descrive un processo ricorsivo; quella con =named-let= uno iterativo. Si scriva la
+   seconda in Racket, con un =define= interno, e si spieghi perché in Racket la prima basta quasi
+   sempre e in Emacs Lisp no.
+
+2. Si scriva =product=, l'analogo di =sum= per le moltiplicazioni, e la si usi per definire
+   =factorial= in una riga.
+
+3. =sum= e =product= si somigliano quanto si somigliavano le tre somme dell'inizio. Si faccia un
+   altro cartone: una procedura =accumulate= che riceve anche l'operazione con cui combinare i
+   termini e il valore da cui partire, e si ridefiniscano =sum= e =product= per mezzo suo. Per
+   passare l'addizione come valore: =#'+=.
+
+4. Data questa definizione,
+
+   #+begin_src elisp :eval no
+   (defun f (g)
+     (funcall g 2))
+   #+end_src
+
+   =(f #'square)= vale 4. Che cosa succede valutando =(f #'f)=? Lo si segua con la sostituzione
+   prima di provare. E in Racket, con =(define (f g) (g 2))= e =(f f)=?
+
+5. Si scriva =repeated=, che data una procedura =f= e un numero /n/ restituisce la procedura che
+   applica =f= /n/ volte: =(funcall (repeated #'square 2) 5)= vale 625. Conviene usare =compose=.
+
+6. Sia =double= la procedura che, data una procedura di un argomento, restituisce quella che la
+   applica due volte: =(funcall (double #'inc) 5)= vale 7. Quanto vale
+   =(funcall (funcall (double (double #'double)) #'inc) 5)=? Si risponda prima di chiederlo a
+   Emacs; la risposta non è 13. E si scriva la stessa espressione in Racket: quante parole sono
+   sparite?
+
+7. =deriv= ci dà la derivata di una funzione. Il metodo di Newton, nella sua forma generale, dice
+   che uno zero di /g/ è un punto fisso di /x/ ↦ /x/ − /g/(/x/) / /g/′(/x/). Si scriva =newton=, che
+   data /g/ e un tentativo ne trova uno zero, e con essa una terza =square-root=.
+
+Gli esercizi vengono quasi tutti da SICP: 1.30, 1.31, 1.32, 1.34, 1.43, 1.41.
+
+* Fine della prima parte
+:PROPERTIES:
+:UNNUMBERED: t
+:END:
+
+I colori sono macinati. Con espressioni, nomi, procedure e scelte, e con le procedure trattate da
+valori, si può già calcolare tutto ciò che è calcolabile: al calcolo di Church bastava ancora meno.
+Ma finora abbiamo maneggiato soltanto numeri, uno alla volta. Un punto ha due coordinate, una
+frazione un numeratore e un denominatore, una frase molte parole. Per tenere insieme le cose che
+vanno insieme serve la colla, e la colla, in Lisp, è una sola: la coppia. Da lì comincia il disegno.
+
+→ [[file:04-dati.org][4. Che cos'è un dato]]

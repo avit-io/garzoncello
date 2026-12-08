@@ -1,0 +1,20 @@
+;;; zero.bot --- Il capitolo 15: sommare zero, per ogni n  -*- mode: bottega -*-
+
+; Per ogni naturale n, n + 0 è n. Un naturale è zero, o il successore di un altro:
+; per zero basta calcolare; per (add1 k) si chiama +-zero su k, che è più piccolo.
+(claim +-zero (Π ((n Nat)) (≡ (+ n 0) n)))
+(define (+-zero n)
+  (match n
+    (zero     refl)
+    ((add1 k) (cong add1 (+-zero k)))))
+
+; Una proposizione senza incognite si decide calcolando: auto lo fa.
+(claim conto (≡ (+ 2 2) 4))
+(define conto auto)
+
+; E un programma qualunque, che diventa una procedura di Emacs Lisp.
+(claim double (→ Nat Nat))
+(define (double n)
+  (match n
+    (zero     zero)
+    ((add1 k) (add1 (add1 (double k))))))

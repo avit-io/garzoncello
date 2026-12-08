@@ -1,0 +1,601 @@
+#+title: 13. Registri e stack
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Un affresco si dipinge sull'intonaco ancora umido, un pezzo al giorno. Ma prima, sullo strato ruvido
+che sta sotto, il pittore tracciava a pennello tutto il disegno, con una terra rossa che veniva da
+Sinope, sul Mar Nero: la sinopia. Poi, giornata dopo giornata, la copriva con l'intonaco fresco e ci
+dipingeva sopra. A lavoro finito del disegno non restava niente da vedere, e reggeva tutto.
+
+Nel luglio del 1944 una granata incendiò il tetto del Camposanto di Pisa, e il piombo fuso colò sugli
+affreschi. Per salvarli i restauratori li staccarono dal muro, e sotto trovarono le sinopie, intatte
+dopo sei secoli. Oggi hanno un museo loro, dall'altra parte della piazza.
+
+Anche la nostra macchina ha qualcosa sotto che non abbiamo mai guardato. Al capitolo 10 lo si è detto
+senza giri di parole: la ricorsione del nostro linguaggio riposa sulla ricorsione di Emacs Lisp. E
+quella ha un soffitto, che abbiamo dovuto alzare con un =let=. In questo capitolo stacchiamo
+l'affresco, e alla fine la nostra macchina non avrà più bisogno della pila di Emacs.
+
+* Chi ricorda le moltiplicazioni
+
+Si torni al disegno del capitolo 2, il fattoriale che si gonfia e si sgonfia. Nella discesa ogni riga
+lascia una moltiplicazione in sospeso, e qualcuno deve ricordarle tutte finché non si tocca il fondo.
+Chi?
+
+Nella macchina del capitolo 10 la risposta sta in una riga che pare innocua, il ramo delle
+combinazioni:
+
+#+begin_src elisp :eval no
+(m-apply (m-eval (car expr) env)
+         (mapcar (lambda (e) (m-eval e env))
+                 (cdr expr)))
+#+end_src
+
+Per valutare =(* n (factorial (- n 1)))=, =m-eval= chiama sé stessa sull'ultimo argomento, e intanto
+aspetta: quando la chiamata tornerà, dovrà ancora finire il =mapcar= e poi chiamare =m-apply=.
+Quell'attesa non è scritta in nessuna struttura dati nostra. La tiene Emacs, nella sua pila, per conto
+nostro; ed è proprio lei che si riempiva al capitolo 10.
+
+Una macchina di ferro non ha un «da qualche parte». Ha poche caselle di dimensione fissa, i /registri/,
+una memoria in cui scrivere, e un'istruzione per saltare a un altro punto del programma. Non sa
+aspettare. Se vogliamo sapere su che cosa poggia la ricorsione, dobbiamo riscriverla in modo che
+nessuno aspetti niente.
+
+* Dire che cosa resta da fare
+
+Il primo passo è dare un nome a ciò che è in sospeso. Quando =factorial= chiama sé stessa, ciò che
+resta da fare è «prendi il risultato e moltiplicalo per /n/». Una cosa che aspetta un valore per farne
+qualcosa è una procedura di un argomento. Passiamola esplicitamente.
+
+#+begin_src elisp
+(defun fact-k (n k)
+  (if (= n 1)
+      (funcall k 1)
+    (fact-k (- n 1)
+            (lambda (value) (funcall k (* n value))))))
+(fact-k 6 #'identity)
+#+end_src
+
+#+RESULTS:
+: fact-k
+: 720
+
+=fact-k= riceve, oltre al numero, il /resto del calcolo/: che cosa fare del risultato quando ci sarà.
+Arrivata a 1 non restituisce 1: lo consegna a =k=. Negli altri casi chiama sé stessa con un resto più
+lungo: «moltiplica per /n/, e poi fa' ciò che restava prima». Chi la chiama da fuori le dà il resto più
+semplice che c'è: restituisci il valore e basta, cioè =identity=.
+
+Questo resto ha un nome, /continuazione/, e scrivere un programma così si dice scriverlo nello stile del
+passaggio di continuazioni.
+
+Si guardi ora dove stanno le chiamate. Quella a =fact-k= è l'ultima cosa che =fact-k= fa. Quella a =k=,
+dentro la =lambda=, è l'ultima cosa che la =lambda= fa. Sono tutte chiamate in coda. In Racket, per il
+capitolo 2, nessuna consuma memoria, e nessuno aspetta nessuno: le moltiplicazioni in sospeso non sono
+sparite, hanno cambiato posto, e ora stanno dentro =k=, che cresce a ogni giro.
+
+#+begin_src racket
+(define (fact-k n k)
+  (if (= n 1)
+      (k 1)
+      (fact-k (- n 1) (lambda (value) (k (* n value))))))
+(string-length (number->string (fact-k 2000 (lambda (v) v))))
+#+end_src
+
+#+RESULTS:
+: 5736
+
+In Emacs Lisp no, e lo sappiamo: le chiamate in coda costano anche loro.
+
+#+begin_src elisp
+(fact-k 2000 #'identity)
+#+end_src
+
+#+RESULTS:
+: *** Eval error ***  Lisp nesting exceeds ‘max-lisp-eval-depth’: 1601
+
+Le moltiplicazioni sono passate dentro =k=, ma Emacs tiene ancora traccia di ogni chiamata. Per avere
+in Emacs Lisp ciò che Racket dà gratis, bisognerà fare un passo in più, e sarà il più istruttivo del
+capitolo.
+
+* Il resto del calcolo è un dato
+
+Una =lambda= però è una scatola chiusa: non si guarda dentro. Apriamola.
+
+Al capitolo 8 si è visto di che cosa è fatta una procedura: un testo, e l'ambiente in cui è nata. Le
+=lambda= che =fact-k= fabbrica hanno tutte lo stesso testo; cambia solo ciò che ricordano, cioè un
+numero /n/ e la continuazione precedente. Allora il testo si può scrivere una volta sola, da un'altra
+parte, e della continuazione basta tenere i numeri: una lista. La continuazione iniziale, quella che
+non ha niente da fare, è la lista vuota.
+
+#+begin_src elisp
+(defun fact-down (n stack)
+  (named-let down ((n n) (stack stack))
+    (if (= n 1)
+        (fact-up 1 stack)
+      (down (- n 1) (cons n stack)))))
+(defun fact-up (value stack)
+  (named-let up ((value value) (stack stack))
+    (if (null stack)
+        value
+      (up (* (car stack) value) (cdr stack)))))
+(fact-down 6 nil)
+#+end_src
+
+#+RESULTS:
+: fact-down
+: fact-up
+: 720
+
+=fact-down= scende, e a ogni passo mette da parte un numero. =fact-up= è il testo che stava nelle
+=lambda=: prende il primo numero messo da parte, moltiplica, e prosegue con gli altri. (I due cicli sono
+scritti con =named-let=, che in Emacs Lisp è il modo di avere una chiamata in coda che non costa.)
+Quando =fact-down= tocca il fondo, la lista è questa, e la risalita si può far partire a mano:
+
+#+begin_src elisp
+(fact-up 1 '(2 3 4 5 6))
+(length (number-to-string (fact-down 2000 nil)))
+#+end_src
+
+#+RESULTS:
+: 720
+: 5736
+
+Duemila, e la pila di Emacs non se ne è accorta: la nostra pila è una lista, e cresce nella memoria,
+non in quella delle chiamate.
+
+Quella lista è la /pila/, in inglese /stack/: si aggiunge in cima e si toglie dalla cima. È il disegno
+del capitolo 2 visto di lato. La colonna di moltiplicazioni aperte che là cresceva verso destra, qui è
+una lista che cresce di un elemento per riga, e poi cala.
+
+Ora ogni cosa è alla portata del ferro. Ci sono tre registri, =n=, =value= e =stack=, e due cicli. Una
+chiamata in coda che passa degli argomenti non è altro che «scrivi i registri e salta»: Guy Steele,
+che con Sussman inventò Scheme, lo scrisse nel 1977 in un articolo dal titolo /Lambda: the ultimate
+GOTO/. La ricorsione è diventata un ciclo e una memoria in cui si scrive e si legge. Non poggia su
+nient'altro.
+
+Il passaggio dalle =lambda= alla lista lo descrisse John Reynolds nel 1972. È una barriera di astrazione
+del capitolo 4 percorsa al contrario: là una coppia diventava una procedura, qui una procedura diventa
+un dato.
+
+* La macchina, senza prestiti
+
+Facciamo lo stesso alla pagina del capitolo 10. La nuova macchina ha un argomento in più, la pila =k=,
+e tre procedure invece di due:
+
+- =c-eval= guarda l'espressione. Se il valore è subito disponibile lo consegna alla pila. Se prima
+  bisogna valutare una parte, mette sulla pila un biglietto con ciò che resterà da fare, e passa alla
+  parte;
+- =c-continue= riceve un valore, toglie il biglietto in cima alla pila e fa ciò che dice;
+- =c-apply= applica una procedura, come sempre.
+
+Un biglietto è una lista con il cartiglio, come al capitolo 7. Ne servono di tre specie, una per ogni
+punto in cui =m-eval= chiamava sé stessa e poi aveva ancora da fare: la domanda di un =if=,
+l'espressione di un =define=, le parti di una combinazione.
+
+** Il trampolino
+
+In Racket le tre procedure si chiamerebbero a vicenda, sempre in coda, e il gioco sarebbe fatto. In
+Emacs Lisp ogni chiamata, anche in coda, peserebbe sulla pila di Emacs, e saremmo da capo. Allora
+facciamo esplicito il salto di Steele. Nessuna delle tre procedure chiama le altre: ciascuna
+/restituisce/ un'istruzione, una lista che dice dove saltare e con quali registri, e un ciclo solo,
+scritto con =named-let=, esegue i salti uno dopo l'altro. Un ciclo che fa saltare i pezzi del
+programma si chiama /trampolino/; è anche, a guardarlo bene, ciò che fa un processore: legge
+un'istruzione, la esegue, passa alla prossima.
+
+Ci mettiamo dentro anche un contatore, che ricorda quanto è stata alta la pila.
+
+#+begin_src elisp
+(defvar deepest 0)
+(defun c-eval (expr env k)
+  (setq deepest (max deepest (length k)))
+  (cond ((self-evaluating-p expr) (list 'continue k expr))
+        ((symbolp expr) (list 'continue k (lookup expr env)))
+        ((tagged-p expr 'quote) (list 'continue k (cadr expr)))
+        ((tagged-p expr 'if)
+         (list 'eval (cadr expr) env
+               (cons (list 'if-rest (caddr expr) (cadddr expr) env) k)))
+        ((tagged-p expr 'lambda)
+         (list 'continue k (make-procedure (cadr expr) (caddr expr) env)))
+        ((tagged-p expr 'define)
+         (list 'eval (caddr expr) env
+               (cons (list 'define-rest (cadr expr) env) k)))
+        ((consp expr)
+         (list 'eval (car expr) env
+               (cons (list 'parts-rest (cdr expr) nil env) k)))
+        (t (error "Non so valutare: %S" expr))))
+#+end_src
+
+#+RESULTS:
+: deepest
+: c-eval
+
+Nessun ramo aspetta. Dove =m-eval= diceva «valuta la domanda, e poi scegli», =c-eval= dice «salta a
+valutare la domanda», e il «poi scegli» lo scrive su un biglietto =if-rest=, con i due rami e
+l'ambiente. Per una combinazione il biglietto =parts-rest= porta le parti ancora da valutare e quelle
+già fatte, che all'inizio non ci sono.
+
+#+begin_src elisp
+(defun c-continue (k value)
+  (if (null k)
+      (list 'done value)
+    (let ((ticket (car k))
+          (rest (cdr k)))
+      (cond ((tagged-p ticket 'if-rest)
+             (list 'eval (if value (cadr ticket) (caddr ticket))
+                   (cadddr ticket) rest))
+            ((tagged-p ticket 'define-rest)
+             (list 'continue rest
+                   (define-variable (cadr ticket) value (caddr ticket))))
+            ((tagged-p ticket 'parts-rest)
+             (let ((todo (cadr ticket))
+                   (done (cons value (caddr ticket)))
+                   (env (cadddr ticket)))
+               (if (null todo)
+                   (let ((all (reverse done)))
+                     (list 'apply (car all) (cdr all) rest))
+                 (list 'eval (car todo) env
+                       (cons (list 'parts-rest (cdr todo) done env) rest)))))))))
+(defun c-apply (proc args k)
+  (cond ((tagged-p proc 'procedure)
+         (list 'eval (procedure-body proc)
+               (extend-env (procedure-parameters proc) args (procedure-env proc))
+               k))
+        ((functionp proc)
+         (list 'continue k (apply proc args)))
+        (t (error "Non è una procedura: %S" proc))))
+#+end_src
+
+#+RESULTS:
+: c-continue
+: c-apply
+
+Con la pila vuota il calcolo è finito, e il valore è la risposta. Altrimenti il biglietto in cima dice
+come proseguire. Quello di una combinazione è il più lungo: aggiunge il valore arrivato alle parti
+fatte; se ne restano da valutare passa alla prossima, rimettendo sulla pila un biglietto aggiornato; se
+sono finite, la prima è la procedura e le altre gli argomenti. Era il =mapcar= del capitolo 10, e la sua
+ricorsione nascosta ora è scritta.
+
+Ed ecco il trampolino: legge un'istruzione, salta alla procedura che dice, prende l'istruzione che
+quella restituisce, e ricomincia.
+
+#+begin_src elisp
+(defun c-drive (step)
+  (named-let jump ((step step))
+    (pcase (car step)
+      ('done (cadr step))
+      ('eval (jump (apply #'c-eval (cdr step))))
+      ('continue (jump (apply #'c-continue (cdr step))))
+      ('apply (jump (apply #'c-apply (cdr step))))
+      (_ step))))
+#+end_src
+
+#+RESULTS:
+: c-drive
+
+=pcase=, che si incontra qui per la prima volta, è un =cond= che confronta un valore con dei modelli: qui
+il simbolo in testa all'istruzione. L'ultimo ramo, =_=, prende tutto il resto, e lo restituisce così
+com'è; servirà fra poco.
+
+Si controlli una cosa, riga per riga: nessuna delle tre procedure chiama le altre, e nessuna chiama sé
+stessa. Sono tre pezzi di un programma, un ciclo che salta dall'uno all'altro, e cinque registri:
+l'espressione, l'ambiente, la pila, il valore, e la procedura con i suoi argomenti. Di Emacs usiamo
+ancora i numeri, le coppie e la memoria. La ricorsione no.
+
+#+begin_src elisp
+(defvar c-env (extend-env primitive-names primitive-values nil))
+(defun c-run (expr)
+  (c-drive (c-eval expr c-env nil)))
+(c-run '(* (+ 1 2) (+ 3 4)))
+(c-run '(define factorial
+          (lambda (n)
+            (if (= n 1)
+                1
+                (* n (factorial (- n 1)))))))
+(c-run '(factorial 6))
+(length (number-to-string (c-run '(factorial 2000))))
+#+end_src
+
+#+RESULTS:
+: c-env
+: c-run
+: 21
+: factorial
+: 720
+: 5736
+
+L'ultima riga è quella che conta. Al capitolo 10, =(factorial 300)= aveva sfondato il soffitto, e per
+farla passare avevamo dovuto alzarlo. Qui il fattoriale di duemila passa con il soffitto dov'è, perché
+la pila del nostro linguaggio è una lista della nostra macchina, e la pila di Emacs resta bassa: due
+piani, il trampolino e il pezzo su cui è saltato.
+
+* Quanto è alta la pila
+
+Il contatore serve a questo. Azzeriamolo prima di un calcolo, e leggiamolo dopo.
+
+#+begin_src elisp
+(defun height-of (expr)
+  (setq deepest 0)
+  (c-run expr)
+  deepest)
+(height-of '(factorial 5))
+(height-of '(factorial 10))
+(height-of '(factorial 20))
+#+end_src
+
+#+RESULTS:
+: height-of
+: 6
+: 11
+: 21
+
+La pila cresce con /n/, un biglietto in più per ogni chiamata: è il processo ricorsivo lineare del
+capitolo 2, misurato. Ora l'altro fattoriale, quello che tiene il prodotto parziale.
+
+#+begin_src elisp
+(c-run '(define fact-iter
+          (lambda (product counter max-count)
+            (if (> counter max-count)
+                product
+                (fact-iter (* counter product)
+                           (+ counter 1)
+                           max-count)))))
+(c-run '(fact-iter 1 1 20))
+(height-of '(fact-iter 1 1 5))
+(height-of '(fact-iter 1 1 10))
+(height-of '(fact-iter 1 1 20))
+#+end_src
+
+#+RESULTS:
+: fact-iter
+: 2432902008176640000
+: 2
+: 2
+: 2
+
+Ferma. Al capitolo 2 era una promessa di Scheme, da prendere sulla parola: una chiamata in coda non
+consuma memoria. Qui si vede da dove viene, e sono due righe. In =c-continue= il biglietto di un =if=
+viene tolto dalla pila /prima/ di valutare il ramo scelto. E in =c-apply= il corpo della procedura
+riceve =k= così com'è: applicare una procedura non mette niente sulla pila. Sulla pila ci va soltanto
+ciò che resta da fare /dopo/, e dopo una chiamata in coda non resta niente.
+
+Una macchina che a ogni chiamata mette da parte un biglietto «torna qui», che ci sia qualcosa da fare al
+ritorno o no, perde questa proprietà. È la scelta di Emacs Lisp, di Python, di Go e di quasi tutti gli
+altri, ed è la riga «chiamata in coda garantita» della tavola del capitolo scorso. Non è una proprietà
+profonda dei linguaggi. È una riga della macchina. Abbiamo appena costruito, scrivendo in un linguaggio
+che non fa la promessa di Scheme, un linguaggio che la fa.
+
+* Fermarsi, e riprendere
+
+Avere il resto del calcolo in mano come dato permette una cosa che con la macchina del capitolo 10 non
+si poteva nemmeno pensare: fermare un calcolo a metà, metterlo in un cassetto, e riprenderlo più tardi.
+
+Diamo al nostro linguaggio una procedura =ask=, per fare una domanda a chi sta fuori. La macchina non sa
+rispondere. Quindi non risponde: si ferma, e restituisce la domanda insieme alla pila. Basta un ramo in
+=c-apply=; il trampolino, davanti a un'istruzione che non conosce, la restituisce così com'è.
+
+#+begin_src elisp
+(defun c-apply (proc args k)
+  (cond ((eq proc 'ask)
+         (list 'asking (car args) k))
+        ((tagged-p proc 'procedure)
+         (list 'eval (procedure-body proc)
+               (extend-env (procedure-parameters proc) args (procedure-env proc))
+               k))
+        ((functionp proc)
+         (list 'continue k (apply proc args)))
+        (t (error "Non è una procedura: %S" proc))))
+(define-variable 'ask 'ask c-env)
+#+end_src
+
+#+RESULTS:
+: c-apply
+: ask
+
+(Il ramo di =ask= sta prima di quello delle primitive: il simbolo =ask=, per =functionp=, potrebbe anche
+essere il nome di una procedura di Emacs.)
+
+#+begin_src elisp
+(defvar paused (c-run '(* 2 (+ 1 (ask "quanti anni hai?")))))
+(cadr paused)
+(mapcar #'car (caddr paused))
+#+end_src
+
+#+RESULTS:
+: paused
+: "quanti anni hai?"
+: (parts-rest parts-rest)
+
+Il calcolo non è finito e non è fallito: è sospeso. Ciò che abbiamo in mano è una domanda, e una pila
+con due biglietti: resta da fare una somma, e poi una moltiplicazione. Chi conosce la risposta la
+consegna alla pila, e il calcolo riparte da dove era.
+
+#+begin_src elisp
+(defun c-resume (k value)
+  (c-drive (c-continue k value)))
+(c-resume (caddr paused) 20)
+(c-resume (caddr paused) 30)
+#+end_src
+
+#+RESULTS:
+: c-resume
+: 42
+: 62
+
+Due volte, con due risposte. La pila è una lista come le altre: consegnarle un valore non la consuma.
+
+Manca solo qualcuno che risponda finché ci sono domande. Lo chiamiamo il mondo, ed è una procedura da
+una domanda a una risposta.
+
+#+begin_src elisp
+(defun serve (result world)
+  (named-let again ((result result))
+    (if (tagged-p result 'asking)
+        (again (c-resume (caddr result)
+                         (funcall world (cadr result))))
+      result)))
+(defvar area-program '(* (ask "larghezza") (ask "altezza")))
+(serve (c-run area-program)
+       (lambda (question)
+         (if (equal question "larghezza") 3 4)))
+(serve (c-run area-program)
+       (lambda (_question) 10))
+#+end_src
+
+#+RESULTS:
+: serve
+: area-program
+: 12
+: 100
+
+Lo stesso programma, due mondi. E si noti chi fa che cosa. La macchina calcola finché può, e non tocca
+mai niente fuori di sé: quando le serve qualcosa lo dice, e si ferma. =serve= non calcola niente: porta
+le domande al mondo e le risposte alla pila. Chi vuole provare il programma senza disturbare nessuno
+gli dà un mondo finto, come il secondo. In Emacs il mondo vero sarebbe una procedura che apre il
+minibuffer: =read-number=, per esempio. Il programma non lo saprebbe.
+
+Questa divisione, un calcolo che chiede e qualcuno fuori che risponde, la ritroveremo al capitolo 17.
+Là ciò che si chiede starà scritto in un dato, che si può leggere prima di rispondere a qualunque cosa.
+
+* In controluce: le due regole, e una terza
+
+Eval e apply ci sono ancora, e si alternano ancora. Ma fra loro ora c'è una terza regola, che prima non
+si vedeva perché la eseguiva Emacs in silenzio: /continua/. Ogni punto in cui la vecchia macchina
+aspettava è diventato una specie di biglietto; e il salto fra le tre regole, che Racket fa da sé, in
+Emacs Lisp è diventato un ciclo.
+
+| nella macchina del capitolo 10                      | qui                          |
+|-----------------------------------------------------+------------------------------|
+| valuta la domanda, e poi scegli il ramo             | il biglietto =if-rest=       |
+| valuta l'espressione, e poi scrivi nel registro     | il biglietto =define-rest=   |
+| il =mapcar= sulle parti, e poi apply                | il biglietto =parts-rest=    |
+| restituire un valore a chi aspetta                  | =c-continue=                 |
+| chi aspetta                                         | la pila =k=                  |
+| una procedura che ne chiama un'altra                | un'istruzione, e il trampolino |
+
+Al capitolo 10 si diceva che la pagina non spiegava il linguaggio a partire da qualcosa di più
+semplice. Questa lo fa un po' di più: spiega la ricorsione con una lista, tre pezzi di programma e un
+ciclo. Usa ancora =if= per fare =if=, ma un =if= che non lascia niente in sospeso, e quello un processore
+lo ha: è un salto condizionato.
+
+Dei due passaggi promessi al capitolo scorso, questo era quello verso il basso. Manca un pezzo che non
+costruiamo: unire questa macchina con l'=analyze= del capitolo 11, cioè leggere il programma una volta
+sola e scrivere, al posto delle =lambda=, la lista delle istruzioni che =c-eval= eseguirebbe. È un
+compilatore, e SICP gli dedica le ultime cento pagine. Chi è arrivato fin qui può leggerle; e chi vuole
+vederne uno vero lo ha in Emacs, in =bytecomp.el=, con la sua macchina in =bytecode.c=: un trampolino,
+scritto in C, che esegue istruzioni.
+
+* Altrove
+
+*La pila che si vede.* Quando in Emacs una procedura si ferma per un errore e =debug-on-error= è acceso,
+si apre un buffer, =*Backtrace*=, con un elenco di righe: «in questa procedura, chiamata da
+quest'altra, chiamata da…». È la pila, letta dalla cima: l'elenco di chi stava aspettando. Python
+stampa lo stesso elenco quando si ferma. Ed è la ragione per cui entrambi mettono un biglietto a ogni
+chiamata, anche in coda: per poter mostrare, quando qualcosa va storto, tutta la strada. Una ricorsione
+profonda, in cambio, la esaurisce, e lo sappiamo dal capitolo 2.
+
+*Fermarsi e riprendere* altrove è una forma speciale. In JavaScript e in Python una funzione può
+contenere =yield=:
+
+#+begin_example
+function* area() {
+  const w = yield "larghezza";
+  const h = yield "altezza";
+  return w * h;
+}
+const calc = area();
+calc.next();        // { value: "larghezza", done: false }
+calc.next(3);       // { value: "altezza",   done: false }
+calc.next(4);       // { value: 12,          done: true  }
+#+end_example
+
+È il nostro =ask=, con =next= al posto di =c-resume=. Su questo meccanismo è costruito =await=, con cui un
+programma aspetta la rete senza tenere ferma la macchina. Emacs ha lo stesso =yield= nella sua libreria
+=generator=, quella del capitolo 9, e il modo in cui è fatta è questo capitolo: =iter-defun= riscrive la
+procedura, come una macro, nello stile del passaggio di continuazioni, e ogni =iter-yield= diventa un
+punto in cui la procedura restituisce la propria continuazione. C'è una differenza con la nostra
+macchina: quel calcolo sospeso si può riprendere una volta sola. Il nostro è una lista, e lo abbiamo
+ripreso due volte.
+
+*La pila come dato del programma.* Scheme fa un passo in più, e consegna la continuazione al programma
+stesso, come procedura.
+
+#+begin_src racket
+(+ 1 (call-with-current-continuation
+      (lambda (k) (* 100 (k 10)))))
+#+end_src
+
+#+RESULTS:
+: 11
+
+=k= è «aggiungi 1 e restituisci». Chiamarla butta via ciò che si stava facendo, la moltiplicazione per
+cento, e prosegue da lì. Con questo solo strumento si costruiscono le eccezioni, i generatori, il
+ritorno anticipato da un ciclo: tutte cose che negli altri linguaggi sono forme speciali distinte.
+Emacs Lisp ne ha la metà che va in un verso solo, =catch= e =throw=: si può buttare via ciò che si stava
+facendo e tornare a un punto segnato prima, ma non tornarci una seconda volta.
+
+#+begin_src elisp
+(+ 1 (catch 'back
+       (* 100 (throw 'back 10))))
+#+end_src
+
+#+RESULTS:
+: 11
+
+*Una pila per ciascuno.* In Go ogni attività concorrente, una /goroutine/, ha la sua pila, che nasce di
+pochi kilobyte e viene allungata quando serve. Per questo se ne possono avere centinaia di migliaia:
+una pila, lo si è visto, è soltanto memoria in cui stanno dei biglietti.
+
+* Alla prova
+
+1. Si scriva =fib-k=, Fibonacci nello stile del passaggio di continuazioni. Qui le chiamate ricorsive
+   sono due: che cosa deve ricordare la continuazione della prima?
+
+2. Si faccia a =fib-k= ciò che si è fatto a =fact-k=: le =lambda= diventano biglietti in una lista.
+   Quante specie di biglietto servono?
+
+3. Si aggiunga =let= a =c-eval=, come forma derivata, con la =let-to-application= del capitolo 10. Serve
+   un biglietto nuovo?
+
+4. Si definisca nella macchina una procedura che calcola la lunghezza di una lista, prima con un
+   processo ricorsivo e poi con uno iterativo, e si misuri l'altezza della pila nei due casi per liste
+   di lunghezza diversa. (Le liste si scrivono con =quote=.)
+
+5. Si cambi =c-apply= in modo che a ogni applicazione di una procedura composta metta sulla pila un
+   biglietto =return=, che =c-continue= toglie senza fare altro. Si misuri di nuovo =fact-iter=. È la
+   macchina di Emacs Lisp, e di Python.
+
+6. Con la macchina dell'esercizio precedente, si scriva una procedura che, data una pila, restituisce
+   l'elenco dei biglietti =return= che contiene: un piccolo =*Backtrace*=. Perché la nostra macchina,
+   quella senza questi biglietti, non potrebbe dare a chi cerca un errore un elenco altrettanto utile?
+
+7. Si aggiunga una forma =(try expr fallback)=: se durante la valutazione di =expr= viene chiamata la
+   procedura =fail=, il valore dell'intera forma è quello di =fallback=. (Un biglietto che fa da segno, e
+   una ricerca nella pila.) È =catch= e =throw=.
+
+8. Più difficile: si dia al linguaggio =call-with-current-continuation=. Che cosa diventa la pila, perché
+   =c-apply= la possa applicare a un argomento?
+
+9. Si scriva un mondo per =serve= che, oltre a rispondere, tiene l'elenco di tutte le domande che gli
+   sono state fatte. Poi uno che risponde davvero, con =read-number=, e lo si provi in Emacs. Poi si
+   scriva un programma che fa una seconda domanda soltanto se la risposta alla prima supera un certo
+   numero. Guardando il solo testo del programma, si può dire quante domande farà?
+
+Gli esercizi 4 e 5 vengono da SICP (5.26–5.28), e la macchina di questo capitolo è una riduzione del suo
+valutatore a controllo esplicito (5.4).
+
+* Fine della quinta parte
+:PROPERTIES:
+:UNNUMBERED: t
+:END:
+
+Siamo scesi di un piano, e sotto la ricorsione abbiamo trovato una lista e un ciclo. Ne risaliamo con
+una cosa che prima non avevamo: il resto di un calcolo si può tenere in mano, guardare, mettere da
+parte, consegnare a qualcun altro.
+
+Ci servirà. Ma prima c'è l'altro passaggio rimasto, quello che non traduce il programma e non lo
+esegue: lo legge, e dice che cosa se ne può sapere. L'ultimo esercizio ne dà la misura. Di un programma
+che chiede al mondo e poi decide, quante domande farà non lo si sa leggendolo; di uno che non decide
+sulle risposte, sì. Quanto si può sapere prima dipende da come il programma è fatto, e ci sono
+linguaggi costruiti perché si possa sapere molto.
+
+→ [[file:14-giudizi.org][14. I tipi come giudizi]]

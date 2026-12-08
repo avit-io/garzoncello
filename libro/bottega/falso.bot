@@ -1,0 +1,3 @@
+;;; falso.bot --- Il capitolo 15: una dimostrazione che non c'è  -*- mode: bottega -*-
+(claim cinque (≡ (+ 2 2) 5))
+(define cinque refl)

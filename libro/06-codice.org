@@ -1,0 +1,571 @@
+#+title: 6. Il codice è dato
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Firenze ha un duomo. «Firenze» ha sette lettere. Le due frasi parlano di cose diverse, e chi legge
+non le confonde mai: la prima usa una parola per indicare una città, la seconda mette la parola fra
+virgolette e parla di lei. Togliendo le virgolette alla seconda si otterrebbe una sciocchezza, una
+città di sette lettere.
+
+Le virgolette sono un segno piccolo con un effetto enorme: fermano lo sguardo sulla parola, prima
+che corra alla cosa. Nella lingua di tutti i giorni le usiamo senza pensarci. In questo capitolo le
+diamo a Emacs, sotto forma di un apostrofo, e ne viene la proprietà per cui Lisp è Lisp. È un
+capitolo breve nelle idee e lungo nelle conseguenze; il titolo le dice già tutte. E in Emacs le
+conseguenze si toccano con mano: l'editor che si sta usando è fatto di questa proprietà.
+
+* Usare e nominare
+
+Finora ogni nome che abbiamo scritto è stato /usato/: Emacs lo ha letto, ha cercato il suo valore e
+ha proseguito con quello.
+
+#+begin_src elisp
+(let ((a 1) (b 2))
+  (list a b))
+#+end_src
+
+#+RESULTS:
+: (1 2)
+
+L'apostrofo dice: questo non valutarlo, dammi il nome stesso.
+
+#+begin_src elisp
+(list 'a 'b)
+(let ((b 2)) (list 'a b))
+'a
+#+end_src
+
+#+RESULTS:
+: (a b)
+: (a 2)
+: a
+
+Il valore di ='a= non è 1. È =a=, il nome, preso come oggetto. Un nome preso come oggetto si chiama
+/simbolo/, ed è un genere di valore che non avevamo: né un numero, né un testo, né una procedura.
+
+L'apostrofo è un'abbreviazione. La forma per esteso è =(quote a)=, con la parentesi e l'operazione in
+testa come ogni altra; ='a= è lo stesso, scritto in fretta. Emacs, quando legge un apostrofo, lo
+sostituisce con la forma lunga prima ancora di cominciare a valutare.
+
+=quote= è una forma speciale, e fra tutte ha la regola più semplice: /non valutare ciò che segue;
+restituiscilo com'è/. Deve essere speciale per la solita ragione: una procedura valuterebbe
+l'argomento prima di cominciare, e sarebbe già troppo tardi.
+
+Gli apostrofi li abbiamo già usati senza dirlo: in =(symbol-function '+)= al capitolo 1, in
+=(defalias 'square ...)= al capitolo 3. Ora si capisce perché c'erano: a =symbol-function= e a
+=defalias= serviva il nome, non il suo valore. E =#'=, il segno dei due registri, è un fratello
+dell'apostrofo: =#'square= è =(function square)=, «il nome square, nella colonna delle procedure».
+
+* Simboli
+
+Di un simbolo si può chiedere poco: se è un simbolo, e se è lo stesso di un altro.
+
+#+begin_src elisp
+(symbolp 'apple)
+(symbolp 42)
+(eq 'apple 'apple)
+(eq 'apple 'pear)
+#+end_src
+
+#+RESULTS:
+: t
+: nil
+: t
+: nil
+
+Sembra niente, ed è quanto basta. Un simbolo non serve per le sue lettere, come un testo; serve
+perché lo si riconosce, come un'etichetta su un barattolo. Con =eq= (Racket: =eq?=) si può cercare
+un'etichetta in una lista. Emacs ha già la procedura che lo fa, =memq=, e per la ragione del capitolo
+5 la nostra si chiama =g-memq=:
+
+#+begin_src elisp
+(defun g-memq (item items)
+  (cond ((null items) nil)
+        ((eq item (car items)) items)
+        (t (g-memq item (cdr items)))))
+(g-memq 'apple (list 'pear 'banana 'apple 'cherry))
+(g-memq 'plum (list 'pear 'banana 'apple 'cherry))
+#+end_src
+
+#+RESULTS:
+: g-memq
+: (apple cherry)
+: nil
+
+Quando lo trova, =g-memq= restituisce la lista da quel punto in poi; altrimenti =nil=, che in Emacs
+Lisp è insieme il falso e la lista vuota. In Racket la stessa procedura restituisce =#f=.
+
+In Emacs i simboli non sono un'astrazione da manuale: sono ciò con cui l'editor dà i nomi a tutto.
+Ogni comando, ogni variabile di configurazione, ogni modo è un simbolo. =C-h o= su un nome qualunque
+risponde descrivendo un simbolo, e i due registri del capitolo 1 sono letteralmente due caselle del
+simbolo:
+
+#+begin_src elisp
+(symbol-function 'car)
+(symbol-value 'one-through-four)
+#+end_src
+
+#+RESULTS:
+: #<subr car>
+: (1 2 3 4)
+
+* Liste fra virgolette
+
+L'apostrofo si può mettere davanti a una parentesi intera, e allora ferma tutto ciò che c'è dentro.
+
+#+begin_src elisp
+'(pear banana apple cherry)
+'(1 2 3)
+(car '(pear banana apple cherry))
+'((a b) c)
+'()
+(null '())
+#+end_src
+
+#+RESULTS:
+: (pear banana apple cherry)
+: (1 2 3)
+: pear
+: ((a b) c)
+: nil
+: t
+
+='(1 2 3)= è la stessa lista che dà =(list 1 2 3)=, scritta con meno fatica. E ='()= è la lista
+vuota, che Emacs scrive =nil=: il =nil= del capitolo 5 non era che un nome per lei.
+
+Ora si può anche sciogliere un piccolo debito. Al capitolo 4 si era detto che Racket, al suo prompt,
+antepone un apostrofo alle coppie e alle liste, e che qui gli avevamo chiesto di non farlo. La
+ragione adesso si capisce: Racket ama rispondere scrivendo un valore nel modo in cui lo si potrebbe
+ribattere, e una lista, per ribatterla senza che venga valutata, vuole l'apostrofo. Emacs Lisp
+risponde invece come il Lisp antico, scrivendo il valore nudo; in queste pagine abbiamo chiesto a
+Racket di fare lo stesso.
+
+* Il passo
+
+Tutto è pronto, e il passo è uno solo. Si metta l'apostrofo davanti a una cosa che finora avevamo
+sempre lasciato correre.
+
+#+begin_src elisp
+(+ 2 3)
+'(+ 2 3)
+#+end_src
+
+#+RESULTS:
+: 5
+: (+ 2 3)
+
+La prima è una somma, e vale 5. La seconda è una lista di tre elementi: un simbolo e due numeri.
+
+#+begin_src elisp
+(defvar recipe '(+ 2 3))
+(length recipe)
+(car recipe)
+(cdr recipe)
+(symbolp (car recipe))
+#+end_src
+
+#+RESULTS:
+: recipe
+: 3
+: +
+: (2 3)
+: t
+
+Abbiamo in mano un programma, fermo. Non è un testo da decifrare lettera per lettera: è una lista, e
+sulle liste sappiamo fare tutto. La possiamo smontare con =car= e =cdr=, come si è appena visto. La
+possiamo misurare, percorrere, trasformare con =mapcar=. E ne possiamo costruire di nuove:
+
+#+begin_src elisp
+(list '* 5 recipe)
+(cons '- (cdr recipe))
+(mapcar (lambda (n) (list '* n n)) '(1 2 3))
+#+end_src
+
+#+RESULTS:
+: (* 5 (+ 2 3))
+: (- 2 3)
+: ((* 1 1) (* 2 2) (* 3 3))
+
+Sono programmi, scritti da un programma. Nessuno li ha battuti alla tastiera.
+
+Lo si era annunciato al primo capitolo, quando la notazione con l'operazione in testa pareva soltanto
+una stranezza: /una combinazione è scritta come una lista/. Ora si vede che non era un modo di dire.
+Il linguaggio in cui si scrivono i programmi e il linguaggio in cui si scrivono i dati sono lo
+stesso, parentesi per parentesi. La parola dotta è /omoiconicità/: la stessa figura per le due cose.
+
+E c'è chi fa il passo dal testo alla lista: si chiama =read=, ed è il primo ingranaggio di ogni Lisp.
+Riceve dei caratteri, restituisce il dato che scrivono.
+
+#+begin_src elisp
+(read "(+ 2 3)")
+(car (read "(+ 2 3)"))
+#+end_src
+
+#+RESULTS:
+: (+ 2 3)
+: +
+
+Quando Emacs apre la sua configurazione all'avvio, fa esattamente questo, una forma dopo l'altra:
+=read=, e poi la valuta.
+
+Resta da chiudere il cerchio. L'apostrofo ferma la valutazione. Ci vuole chi la faccia ripartire.
+
+#+begin_src elisp
+recipe
+(eval recipe)
+(eval (list '* 5 recipe))
+#+end_src
+
+#+RESULTS:
+: (+ 2 3)
+: 5
+: 25
+
+Eccolo, con il suo nome: =eval=, che al capitolo 1 avevamo intravisto. È una procedura. Riceve un
+dato, una lista che ha la forma di un'espressione, e restituisce il valore che quell'espressione
+avrebbe avuto se l'avessimo scritta noi. =quote= trasforma un programma in un dato; =eval= trasforma
+un dato in un programma. Sono le due porte della stessa stanza.
+
+In Racket lo stesso:
+
+#+begin_src racket
+(define recipe '(+ 2 3))
+recipe
+(eval recipe)
+(eval (list '* 5 recipe))
+#+end_src
+
+#+RESULTS:
+: (+ 2 3)
+: 5
+: 25
+
+(Un'avvertenza per entrambi. =eval= di Emacs ha un secondo argomento: =t= per valutare con la regola
+lessicale dei nostri esempi, niente o =nil= per la vecchia regola, quella del capitolo 3. Racket,
+dentro un programma scritto in un file, chiede in più di dirgli in quale ambiente valutare. In tutti
+e due i casi la ragione sarà chiara al capitolo 8.)
+
+* Un lavoro: la derivata, questa volta esatta
+
+Al capitolo 3 abbiamo scritto una =deriv= che da una procedura ne ricavava un'altra, e la derivata
+del cubo in 5 era venuta 75,00015: quasi giusta. Era il meglio che si potesse fare, perché di una
+procedura si può solo chiedere quanto vale in un punto; dentro non la si può guardare.
+
+Un'espressione fra virgolette, invece, la si guarda dentro quanto si vuole. Proviamo a derivarla
+come si fa a scuola, con le regole.
+
+- La derivata di un numero è 0.
+- La derivata di una variabile è 1 se è quella rispetto a cui si deriva, 0 altrimenti.
+- La derivata di una somma è la somma delle derivate.
+- La derivata di un prodotto /u/ · /v/ è /u/ · /v/′ + /u/′ · /v/.
+
+Sono quattro casi, e le ultime due regole sono ricorsive: una procedura con un =cond= a quattro rami.
+La scriviamo per desideri, come le frazioni, fingendo di avere già chi riconosce una somma e chi ne
+estrae gli addendi.
+
+#+begin_src elisp
+(defun deriv (expr var)
+  (cond ((numberp expr) 0)
+        ((variable-p expr)
+         (if (same-variable-p expr var) 1 0))
+        ((sum-p expr)
+         (make-sum (deriv (addend expr) var)
+                   (deriv (augend expr) var)))
+        ((product-p expr)
+         (make-sum
+          (make-product (multiplier expr)
+                        (deriv (multiplicand expr) var))
+          (make-product (deriv (multiplier expr) var)
+                        (multiplicand expr))))
+        (t (error "Non so derivare: %S" expr))))
+#+end_src
+
+#+RESULTS:
+: deriv
+
+Si rilegga accanto alle quattro regole: è una trascrizione. E non sa ancora niente di come sia fatta
+un'espressione.
+
+Ora i desideri. Una variabile è un simbolo. Una somma è una lista che comincia con il simbolo =+=, un
+prodotto una che comincia con =*=: cioè rappresentiamo le espressioni dell'algebra /come le
+scriverebbe Emacs Lisp/. Non era obbligatorio, ma sarebbe stato strano fare altrimenti.
+
+#+begin_src elisp
+(defun variable-p (x) (symbolp x))
+(defun same-variable-p (v1 v2)
+  (and (variable-p v1) (variable-p v2) (eq v1 v2)))
+(defun sum-p (x) (and (consp x) (eq (car x) '+)))
+(defun addend (s) (car (cdr s)))
+(defun augend (s) (car (cdr (cdr s))))
+(defun make-sum (a1 a2) (list '+ a1 a2))
+(defun product-p (x) (and (consp x) (eq (car x) '*)))
+(defun multiplier (p) (car (cdr p)))
+(defun multiplicand (p) (car (cdr (cdr p))))
+(defun make-product (m1 m2) (list '* m1 m2))
+#+end_src
+
+#+RESULTS:
+#+begin_example
+variable-p
+same-variable-p
+sum-p
+addend
+augend
+make-sum
+product-p
+multiplier
+multiplicand
+make-product
+#+end_example
+
+#+begin_src elisp
+(deriv '(+ x 3) 'x)
+(deriv '(* x y) 'x)
+(deriv '(* (* x y) (+ x 3)) 'x)
+#+end_src
+
+#+RESULTS:
+: (+ 1 0)
+: (+ (* x 0) (* 1 y))
+: (+ (* (* x y) (+ 1 0)) (* (+ (* x 0) (* 1 y)) (+ x 3)))
+
+Le risposte sono giuste, e illeggibili. La derivata di /x/ + 3 è 1, non 1 + 0; quella di /xy/ è /y/,
+non /x/ · 0 + 1 · /y/. È il difetto dei sei noni al capitolo 4, tale e quale, e si cura allo stesso
+modo: nel costruttore, senza toccare =deriv=. Chi costruisce una somma può accorgersi che un addendo
+è zero.
+
+#+begin_src elisp
+(defun =number-p (expr num)
+  (and (numberp expr) (= expr num)))
+(defun make-sum (a1 a2)
+  (cond ((=number-p a1 0) a2)
+        ((=number-p a2 0) a1)
+        ((and (numberp a1) (numberp a2)) (+ a1 a2))
+        (t (list '+ a1 a2))))
+(defun make-product (m1 m2)
+  (cond ((or (=number-p m1 0) (=number-p m2 0)) 0)
+        ((=number-p m1 1) m2)
+        ((=number-p m2 1) m1)
+        ((and (numberp m1) (numberp m2)) (* m1 m2))
+        (t (list '* m1 m2))))
+#+end_src
+
+#+RESULTS:
+: =number-p
+: make-sum
+: make-product
+
+#+begin_src elisp
+(deriv '(+ x 3) 'x)
+(deriv '(* x y) 'x)
+(deriv '(* (* x y) (+ x 3)) 'x)
+#+end_src
+
+#+RESULTS:
+: 1
+: y
+: (+ (* x y) (* y (+ x 3)))
+
+Ora il cubo, che scriviamo come /x/ · (/x/ · /x/).
+
+#+begin_src elisp
+(deriv '(* x (* x x)) 'x)
+#+end_src
+
+#+RESULTS:
+: (+ (* x (+ x x)) (* x x))
+
+È una formula, non un numero: /x/ · (/x/ + /x/) + /x/ · /x/, cioè 3 /x/² scritto da chi non sa ancora
+raccogliere. Ma è anche una lista che ha la forma di un'espressione di Emacs Lisp. Le si mette davanti
+=lambda= e una lista di parametri, e la si consegna a =eval=; il risultato è una procedura, e la si
+mette nel registro delle procedure:
+
+#+begin_src elisp
+(list 'lambda '(x) (deriv '(* x (* x x)) 'x))
+(defalias 'cube-slope
+  (eval (list 'lambda '(x) (deriv '(* x (* x x)) 'x)) t))
+(cube-slope 5)
+#+end_src
+
+#+RESULTS:
+: (lambda (x) (+ (* x (+ x x)) (* x x)))
+: cube-slope
+: 75
+
+Settantacinque, esatto. Si ripercorra la strada, perché è tutta qui la ragione del capitolo. Un
+programma è stato preso come dato; un altro programma lo ha trasformato secondo le regole
+dell'algebra; il risultato è tornato a essere un programma, ed è stato eseguito. In nessun punto si
+è dovuto leggere un testo carattere per carattere, né scriverne uno incollando pezzi di stringa.
+
+* Perché tante parentesi
+
+A questo punto la domanda del primo giorno ha la sua risposta. Le parentesi non sono un gusto, né
+una pigrizia di chi ha progettato il linguaggio. Sono ciò che rende un programma un albero che si
+vede a occhio nudo, senza precedenze da ricostruire: ogni parentesi è un ramo. Una notazione più
+ricca sarebbe più gradevole da leggere e molto più faticosa da trasformare.
+
+John McCarthy, quando inventò Lisp alla fine degli anni Cinquanta, non la pensava così. Le liste con
+le parentesi, le /S-expression/, dovevano essere la forma interna, quella per la macchina; per le
+persone era prevista una notazione più vicina alla matematica, le /M-expression/. Non arrivò mai.
+Chi programmava si era accorto che scrivere direttamente nella forma dei dati dava un potere a cui
+non voleva rinunciare, e la forma provvisoria divenne quella definitiva. Capita, alle cose
+provvisorie.
+
+E un editor scritto nello stesso linguaggio ne approfitta. Emacs sa muoversi fra le parentesi come
+fra le parole: =C-M-f= salta un'espressione intera, =C-M-k= la taglia, =C-M-u= sale alla parentesi
+che la contiene. Non perché qualcuno gli abbia insegnato la grammatica di Emacs Lisp: perché la
+grammatica è fatta solo di parentesi.
+
+* Le macro: programmi che scrivono programmi, prima
+
+Se un programma è una lista, si possono scrivere procedure che ricevono un pezzo di programma e ne
+restituiscono un altro, e chiedere al linguaggio di farle girare /prima/ della valutazione. Si
+chiamano /macro/, e in Emacs Lisp non sono un argomento avanzato: buona parte di ciò che si scrive
+tutti i giorni è fatto di macro. =when=, per esempio, non è una forma speciale: è una macro che
+riscrive sé stessa in un =if=.
+
+#+begin_src elisp
+(macroexpand '(when a b))
+(special-form-p 'when)
+(macrop 'when)
+#+end_src
+
+#+RESULTS:
+: (if a (progn b))
+: nil
+: t
+
+=macroexpand= mostra in che cosa una macro si trasforma, ed è uno degli attrezzi più istruttivi di
+Emacs: chi non capisce una forma può chiederle che cosa diventa. (Anche =defun=, lo si era detto al
+capitolo 1, è una macro: =(macroexpand '(defun f (x) x))= mostra il =defalias= e la =lambda= del
+capitolo 3.) Così chi programma aggiunge al linguaggio forme nuove: =cond=, =let=, =and= si possono
+definire sopra =if= e =lambda=. Le macro di Racket e quelle di Emacs Lisp non sono uguali, e la
+differenza (una parola: /igiene/) sarà al capitolo 12.
+
+* In controluce: un valutatore in sette righe
+
+Al capitolo 5 abbiamo visto in faccia =apply=. Ora abbiamo visto =eval=, e sappiamo che cosa riceve:
+una lista. Dunque eval è una procedura che lavora su un dato, e sui dati sappiamo lavorare. Com'è
+fatta dentro?
+
+La risposta l'abbiamo già scritta, quasi senza volerlo. Si riguardi =deriv=: prende un'espressione,
+chiede di che specie è (un numero? una variabile? una somma? un prodotto?), e per ogni specie fa una
+cosa, richiamando sé stessa sulle parti. È lo scheletro di ogni procedura che lavora sulle
+espressioni, e basta cambiarne la carne per ottenere altro. Invece di derivare, calcoliamo. (La
+procedura si chiamerebbe =calc=, come in SICP; ma in Emacs =calc= è la calcolatrice, =M-x calc=, e
+quindi è =g-calc=.)
+
+#+begin_src elisp
+(defun g-calc (expr)
+  (cond ((numberp expr) expr)
+        ((sum-p expr)
+         (+ (g-calc (addend expr)) (g-calc (augend expr))))
+        ((product-p expr)
+         (* (g-calc (multiplier expr)) (g-calc (multiplicand expr))))
+        (t (error "Non so calcolare: %S" expr))))
+(g-calc '(+ 1 (* 2 3)))
+(g-calc '(* (+ 1 2) (+ 3 4)))
+#+end_src
+
+#+RESULTS:
+: g-calc
+: 7
+: 21
+
+Sette righe, ed è un valutatore: prende un programma come dato e ne restituisce il valore. È un
+valutatore povero. Conosce due operazioni, cablate dentro; non sa che cosa sia un nome; non ha
+procedure, e quindi non ha =apply=. Ma la forma è quella definitiva. L'eval del capitolo 10 sarà un
+=cond= come questo, con qualche ramo in più:
+
+- un numero vale sé stesso (c'è già);
+- un nome vale ciò che gli è associato in un registro (manca il registro: capitolo 8);
+- una =quote= vale ciò che contiene, non valutato;
+- una =lambda= vale una procedura, fabbricata lì;
+- ogni altra lista è una combinazione: si valutano le parti con =mapcar=, e si passa ad apply.
+
+Dei cinque rami, ormai quattro sappiamo scriverli. Tutto quello che manca è il registro dei nomi, ed
+è il motivo per cui prima di costruire la macchina dovremo attraversare la parte sul tempo.
+
+* Altrove
+
+*Il codice come testo.* Quasi tutti i linguaggi dinamici hanno un =eval=, ma prende una stringa.
+
+#+begin_example
+eval("2 + 3")                 # 5, in Python
+eval("2 + " + x)              # e qui cominciano i guai
+#+end_example
+
+Un programma tenuto in una stringa è opaco: per trasformarlo non si può che tagliare e incollare
+caratteri, e basta una virgoletta fuori posto perché il significato cambi. La famiglia di errori che
+va sotto il nome di /injection/, e che da decenni apre le porte delle basi di dati a chi non dovrebbe
+entrarvi, nasce tutta da qui: da codice costruito incollando testo.
+
+*Il codice come albero, a parte.* I linguaggi seri offrono anche la via pulita: Python ha il modulo
+=ast=, che legge un testo e restituisce un albero.
+
+#+begin_example
+>>> import ast
+>>> print(ast.dump(ast.parse("2 + 3", mode="eval")))
+Expression(body=BinOp(left=Constant(value=2), op=Add(), right=Constant(value=3)))
+#+end_example
+
+L'albero c'è, e ci si può lavorare. Ma è fatto di oggetti di decine di classi diverse, che non
+somigliano né al programma com'era scritto né ai dati di tutti i giorni; per usarlo si studia una
+libreria. In Lisp l'albero di =2 + 3= è =(+ 2 3)=, e la libreria è =car= e =cdr=.
+
+*Le macro del C* portano lo stesso nome di quelle di Lisp e sono un'altra cosa: lavorano sul testo,
+prima ancora che sia un programma, con tutti i rischi del tagliare e incollare.
+
+*Il percorso inverso.* C'è un caso in cui la parentela fra codice e dati è stata scoperta dall'altra
+parte. JSON, il formato in cui oggi viaggia mezzo mondo, è nato quando Douglas Crockford si accorse
+che la sintassi con cui JavaScript scrive oggetti e liste bastava, da sola, come lingua per i dati.
+Un pezzo di linguaggio di programmazione ritagliato e promosso a notazione. In Lisp non c'era niente
+da ritagliare; e un editor come Emacs, che si configura scrivendo liste, ne è la prova più
+quotidiana.
+
+* Alla prova
+
+1. Che cosa risponde Emacs a ciascuna di queste espressioni? Si scriva la risposta prima di provare.
+
+   #+begin_src elisp :eval no
+   (list 'a 'b 'c)
+   (list (list 'george))
+   (cdr '((x1 x2) (y1 y2)))
+   (car (cdr '((x1 x2) (y1 y2))))
+   (consp (car '(a short list)))
+   (memq 'red '((red shoes) (blue socks)))
+   (memq 'red '(red shoes blue socks))
+   #+end_src
+
+2. =(car ''abracadabra)= risponde =quote=. Perché? (Si ricordi di che cosa l'apostrofo è
+   l'abbreviazione, e la si scriva per esteso.) E =(car '#'car)=?
+
+3. =eq= confronta simboli. Si scriva =same-p=, che confronta due liste di simboli, anche annidate, e
+   dice se hanno gli stessi elementi nello stesso ordine. Emacs ne ha una che si chiama =equal=;
+   Racket =equal?=.
+
+4. Si insegni a =deriv= la regola delle potenze: la derivata di /uⁿ/ è /n/ · /uⁿ⁻¹/ · /u/′. Si
+   rappresenti la potenza come =(** u n)=, con i suoi selettori e un costruttore che sappia che ogni
+   cosa alla zero è 1 e alla uno è sé stessa.
+
+5. Si supponga di voler scrivere le espressioni come a scuola, con l'operazione in mezzo:
+   =(x + (3 * y))=. Si cambino predicati, selettori e costruttori in modo che =deriv= funzioni su
+   questa notazione. Quante righe di =deriv= è stato necessario toccare?
+
+6. =g-calc= non conosce i nomi. Le si dia un secondo argomento, una lista di coppie nome–valore, in
+   modo che
+
+   #+begin_src elisp :eval no
+   (g-calc '(+ x (* 2 y))
+           (list (cons 'x 1) (cons 'y 3)))
+   #+end_src
+
+   valga 7. Servirà una procedura che cerca un simbolo in quella lista (Emacs la ha, =assq=; la si
+   scriva lo stesso). Chi fa questo esercizio ha costruito, in piccolo, il pezzo che manca alla
+   macchina.
+
+7. Si scriva una macro =unless-zero= tale che =(unless-zero n body)= valuti =body= solo se =n= non è
+   zero, e la si guardi con =macroexpand=. Che cosa succederebbe se fosse una procedura?
+
+Gli esercizi 1, 2, 3, 4 e 5 vengono da SICP (2.53, 2.55, 2.54, 2.56, 2.58).
+
+→ [[file:07-etichette.org][7. Dati con l'etichetta]]

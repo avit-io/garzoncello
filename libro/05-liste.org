@@ -1,0 +1,611 @@
+#+title: 5. Liste e sequenze
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Il colore, in una bottega grande, non lo faceva uno solo. C'era chi sceglieva le pietre e scartava
+quelle venate; chi le macinava sul porfido; chi passava la polvere al setaccio; chi alla fine la
+impastava con l'olio o con l'uovo. Ciascuno faceva un gesto solo, lo faceva a tutto ciò che gli
+arrivava, e passava il risultato al vicino. Nessuno dei quattro doveva sapere che cosa facessero gli
+altri tre. Doveva sapere soltanto in che forma il materiale gli sarebbe arrivato, e in che forma
+consegnarlo.
+
+Questo capitolo parla di quella forma. Con la coppia sappiamo incollare due cose; ora ne incolliamo
+quante vogliamo, in fila, e scopriamo che una volta che tutti si sono accordati sulla fila, i gesti
+si possono scrivere una volta sola e combinare a piacere.
+
+* Una fila di coppie
+
+Al capitolo scorso si è visto che la metà di una coppia può essere un'altra coppia. Si prenda
+l'abitudine di mettere nella prima metà un elemento, e nella seconda /tutto il resto/:
+
+#+begin_src elisp
+(cons 1 (cons 2 (cons 3 (cons 4 nil))))
+#+end_src
+
+#+RESULTS:
+: (1 2 3 4)
+
+=nil= è la /lista vuota/: ciò che resta quando non resta niente, e che chiude la fila. Una catena di
+coppie fatta così si chiama /lista/, e Emacs la scrive nel modo più semplice, con gli elementi uno
+dopo l'altro fra parentesi.
+
+#+begin_example
+ ┌───┬───┐   ┌───┬───┐   ┌───┬───┐   ┌───┬───┐
+ │ 1 │ ●─┼──▶│ 2 │ ●─┼──▶│ 3 │ ●─┼──▶│ 4 │ ╱ │
+ └───┴───┘   └───┴───┘   └───┴───┘   └───┴───┘
+#+end_example
+
+In Racket la lista vuota si chiama =null= (o ='()=), e non è il falso:
+
+#+begin_src racket
+(cons 1 (cons 2 (cons 3 (cons 4 null))))
+(if null "vero" "falso")
+#+end_src
+
+#+RESULTS:
+: (1 2 3 4)
+: "vero"
+
+In Emacs Lisp invece =nil= è tre cose insieme: la lista vuota, il falso, e il nome =nil= stesso.
+
+#+begin_src elisp
+(if nil "vero" "falso")
+(eq nil '())
+(null '())
+#+end_src
+
+#+RESULTS:
+: "falso"
+: t
+: t
+
+È la scelta più discussa di Emacs Lisp (e del Lisp antico da cui viene), e ha un lato comodo:
+«finché la lista non è vuota» si scrive semplicemente =(if items ...)=. Scheme ha preferito tenere
+distinte le due idee, e chiede =(null? items)=. Anche il capitolo scorso lo mostrava: =(car nil)= in
+Emacs Lisp è =nil=, perché la testa di una fila vuota è... niente.
+
+Scrivere tutti quei =cons= è noioso, e c'è una procedura che lo fa per noi.
+
+#+begin_src elisp
+(defvar one-through-four (list 1 2 3 4))
+one-through-four
+(car one-through-four)
+(cdr one-through-four)
+(car (cdr one-through-four))
+(cons 10 one-through-four)
+#+end_src
+
+#+RESULTS:
+: one-through-four
+: (1 2 3 4)
+: 1
+: (2 3 4)
+: 2
+: (10 1 2 3 4)
+
+Qui si vede perché le due metà hanno ruoli diversi. Il =car= di una lista è il suo primo elemento; il
+=cdr= è la lista di tutti gli altri, cioè ancora una lista. E per aggiungere un elemento in testa
+basta un =cons=: la lista vecchia non viene copiata né toccata, diventa la coda di quella nuova.
+
+Una definizione così, in cui la cosa definita compare nella propria definizione, l'abbiamo già vista
+per le procedure. Vale anche per i dati:
+
+#+begin_quote
+una lista è la lista vuota, oppure una coppia il cui =cdr= è una lista.
+#+end_quote
+
+* Camminare lungo la fila
+
+Un dato definito in due casi si lavora con una procedura in due casi. È quasi una regola meccanica:
+la forma della procedura ricalca la forma del dato.
+
+Quanti elementi ha una lista? Se è vuota, nessuno. Altrimenti uno, più quelli del resto.
+
+Prima però una parola sui nomi. Emacs queste procedure le ha già: =length=, =nth= (l'elemento di
+posto /n/), =append=. Racket anche, e in Racket le si può riscrivere con lo stesso nome, al prompt,
+senza danno. In Emacs no: c'è un registro solo per tutto l'editor, e ridefinire =length= vorrebbe
+dire cambiarla per ogni programma che sta girando, compreso quello con cui si sta leggendo questa
+pagina. Le nostre si chiameranno quindi con un prefisso, =g-= (da garzoncello): è l'abitudine di
+tutto Emacs, dove ogni pacchetto mette davanti ai suoi nomi il proprio.
+
+#+begin_src elisp
+(defun g-length (items)
+  (if (null items)
+      0
+    (+ 1 (g-length (cdr items)))))
+(g-length one-through-four)
+#+end_src
+
+#+RESULTS:
+: g-length
+: 4
+
+=null= è il predicato che riconosce la lista vuota (Racket: =null?=). L'elemento di posto /n/,
+contando da zero come è uso:
+
+#+begin_src elisp
+(defun g-list-ref (items n)
+  (if (= n 0)
+      (car items)
+    (g-list-ref (cdr items) (- n 1))))
+(g-list-ref one-through-four 2)
+(nth 2 one-through-four)
+#+end_src
+
+#+RESULTS:
+: g-list-ref
+: 3
+: 3
+
+(Quella di Emacs, =nth=, vuole gli argomenti nell'ordine opposto. Racket la chiama =list-ref=.) E per
+mettere due liste una dopo l'altra si ricostruisce la prima davanti alla seconda:
+
+#+begin_src elisp
+(defun g-append (list1 list2)
+  (if (null list1)
+      list2
+    (cons (car list1)
+          (g-append (cdr list1) list2))))
+(g-append one-through-four (list 5 6))
+#+end_src
+
+#+RESULTS:
+: g-append
+: (1 2 3 4 5 6)
+
+Le abbiamo riscritte accanto a quelle di Emacs, e così faremo per tutto il capitolo, perché si veda
+che sotto non c'è niente che non sappiamo fare: una lista non è un oggetto misterioso fornito dal
+linguaggio, sono coppie, e quattro righe.
+
+Si noti un costo, perché tornerà. Per arrivare al terzo elemento bisogna passare dal primo e dal
+secondo: una lista si percorre, non vi si salta dentro. In cambio, aggiungere in testa non costa
+nulla.
+
+E si noti un secondo costo, che è solo di Emacs Lisp: le nostre procedure descrivono processi
+ricorsivi, e il capitolo 2 ha insegnato che cosa ne pensa la sua pila.
+
+#+begin_src elisp
+(g-length (number-sequence 1 300))
+(g-length (number-sequence 1 1000))
+(length (number-sequence 1 1000000))
+#+end_src
+
+#+RESULTS:
+: 300
+: *** Eval error ***  Lisp nesting exceeds ‘max-lisp-eval-depth’: 1601
+: 1000000
+
+Trecento elementi sì, mille no. =length= di Emacs non ha il problema: è scritta in C, con un ciclo.
+In Racket la versione ricorsiva va bene per liste lunghe quanto la memoria. Per questo, in Emacs
+Lisp, le procedure ricorsive sulle liste sono buone per capire e per le liste corte; per lavorare
+si usano quelle di Emacs, o si scrivono con =named-let=. In questo capitolo, che è fatto per
+capire, le liste saranno corte.
+
+* Lo stesso gesto a tutti
+
+Moltiplicare per un fattore ogni numero di una lista:
+
+#+begin_src elisp
+(defun scale-list (items factor)
+  (if (null items)
+      nil
+    (cons (* (car items) factor)
+          (scale-list (cdr items) factor))))
+(scale-list one-through-four 10)
+#+end_src
+
+#+RESULTS:
+: scale-list
+: (10 20 30 40)
+
+Chi ha letto il capitolo 3 sente già che cosa sta per succedere. Se invece di moltiplicare volessimo
+elevare al quadrato, ricopieremmo tutto cambiando una riga. È un altro cartone da forare, e il foro
+è il gesto da fare a ciascun elemento.
+
+#+begin_src elisp
+(defun g-map (f items)
+  (if (null items)
+      nil
+    (cons (funcall f (car items))
+          (g-map f (cdr items)))))
+(g-map #'square one-through-four)
+(g-map (lambda (x) (* x 10)) one-through-four)
+(g-map #'absolute (list -3 5 -8 0))
+#+end_src
+
+#+RESULTS:
+: g-map
+: (1 4 9 16)
+: (10 20 30 40)
+: (3 5 8 0)
+
+=g-map= è forse la procedura di ordine superiore più usata che esista. Emacs la chiama =mapcar=,
+Racket =map=:
+
+#+begin_src elisp
+(mapcar #'square one-through-four)
+#+end_src
+
+#+RESULTS:
+: (1 4 9 16)
+
+#+begin_src racket
+(define (square x) (* x x))
+(map square (list 1 2 3 4))
+#+end_src
+
+#+RESULTS:
+: (1 4 9 16)
+
+Ma il guadagno non è solo di righe risparmiate. Chi scrive =(mapcar #'square items)= non pensa più a
+una lista da percorrere, a un caso vuoto, a un =cons=: pensa «il quadrato di tutti». È salito sopra
+una barriera, e la fila, da lì, non si vede più come fila.
+
+* Liste di liste
+
+Niente vieta che un elemento di una lista sia una lista.
+
+#+begin_src elisp
+(defvar a-tree (list (list 1 2) 3 4))
+a-tree
+(length a-tree)
+(car a-tree)
+#+end_src
+
+#+RESULTS:
+: a-tree
+: ((1 2) 3 4)
+: 3
+: (1 2)
+
+Tre elementi: il primo è una lista di due numeri. Una struttura così non è più una fila, è un
+/albero/: ha rami che portano ad altri rami, e in fondo le foglie.
+
+#+begin_example
+        ((1 2) 3 4)
+        /     |    \
+    (1 2)     3     4
+    /   \
+   1     2
+#+end_example
+
+Quante foglie ha un albero? =length= ne conta tre, perché guarda solo il primo livello. Per scendere
+dappertutto serve una procedura in tre casi, perché un albero è di tre specie: vuoto, una foglia,
+oppure una coppia, e allora ha foglie da tutte e due le parti.
+
+#+begin_src elisp
+(defun count-leaves (tree)
+  (cond ((null tree) 0)
+        ((not (consp tree)) 1)
+        (t (+ (count-leaves (car tree))
+              (count-leaves (cdr tree))))))
+(count-leaves a-tree)
+(count-leaves (list a-tree a-tree))
+#+end_src
+
+#+RESULTS:
+: count-leaves
+: 4
+: 8
+
+=consp= dice se una cosa è una coppia (Racket: =pair?=). In Racket il parametro si chiamerebbe =t=,
+per /tree/; in Emacs Lisp non si può, perché =t= è il vero, e il vero non si ridefinisce. E il
+nome dell'albero d'esempio è =a-tree=, non =tree=, per la cautela su =defvar= che il capitolo 8
+spiegherà: un =defvar= di nome =tree= cambierebbe il comportamento di ogni =let= su =tree=, in tutto
+Emacs.
+
+La procedura si chiama due volte, una per parte: è la ricorsione ad albero del capitolo 2, quella
+che con Fibonacci sprecava tanto. Qui non spreca niente, perché ogni ramo viene visitato una volta
+sola. Quando il dato è un albero, il processo ad albero è il suo modo naturale di camminarci; e la
+pila di Emacs Lisp cresce solo quanto l'albero è profondo, che di solito è poco.
+
+* I quattro gesti
+
+Ecco due procedure che non paiono avere niente in comune. La prima somma i quadrati delle foglie
+dispari di un albero.
+
+#+begin_src elisp
+(defun odd-p (n) (/= (% n 2) 0))
+(defun sum-odd-squares (tree)
+  (cond ((null tree) 0)
+        ((not (consp tree))
+         (if (odd-p tree) (square tree) 0))
+        (t (+ (sum-odd-squares (car tree))
+              (sum-odd-squares (cdr tree))))))
+(sum-odd-squares (list 1 (list 2 3) (list 4 5)))
+#+end_src
+
+#+RESULTS:
+: odd-p
+: sum-odd-squares
+: 35
+
+La seconda fa la lista dei numeri di Fibonacci pari, fra i primi /n/.
+
+#+begin_src elisp
+(defun even-fibs (n)
+  (cl-labels ((next (k)
+                (if (> k n)
+                    nil
+                  (let ((f (fib k)))
+                    (if (even-p f)
+                        (cons f (next (+ k 1)))
+                      (next (+ k 1)))))))
+    (next 0)))
+(even-fibs 10)
+#+end_src
+
+#+RESULTS:
+: even-fibs
+: (0 2 8 34)
+
+Guardate come testo, sono diversissime. Ma si provi a dire a parole che cosa fanno.
+
+|              | =sum-odd-squares=      | =even-fibs=                  |
+|--------------+------------------------+------------------------------|
+| si parte da  | le foglie di un albero | gli interi da 0 a n          |
+| si tiene     | quelle dispari         | (tutti)                      |
+| a ciascuno   | il quadrato            | il suo Fibonacci             |
+| si tiene     | (tutti)                | quelli pari                  |
+| si raccoglie | sommando, da 0         | con cons, dalla lista vuota  |
+
+Sono la stessa filiera: qualcuno /enumera/, qualcuno passa al /setaccio/, qualcuno /trasforma/,
+qualcuno /raccoglie/. Nei due testi questo non si vede, perché i quattro gesti sono impastati
+insieme in un'unica ricorsione: il garzone solo che fa tutto. Separiamoli. Trasformare è =g-map=, e
+c'è. Il setaccio:
+
+#+begin_src elisp
+(defun g-filter (keep-p items)
+  (cond ((null items) nil)
+        ((funcall keep-p (car items))
+         (cons (car items) (g-filter keep-p (cdr items))))
+        (t (g-filter keep-p (cdr items)))))
+(g-filter #'odd-p (list 1 2 3 4 5))
+#+end_src
+
+#+RESULTS:
+: g-filter
+: (1 3 5)
+
+Raccogliere: si combina il primo elemento con ciò che si è raccolto dal resto, e dalla lista vuota
+si parte con un valore dato.
+
+#+begin_src elisp
+(defun accumulate (op initial items)
+  (if (null items)
+      initial
+    (funcall op (car items)
+             (accumulate op initial (cdr items)))))
+(accumulate #'+ 0 (list 1 2 3 4 5))
+(accumulate #'* 1 (list 1 2 3 4 5))
+(accumulate #'cons nil (list 1 2 3 4 5))
+#+end_src
+
+#+RESULTS:
+: accumulate
+: 15
+: 120
+: (1 2 3 4 5)
+
+L'ultima riga merita uno sguardo: raccogliere con =cons= a partire da =nil= restituisce la lista
+com'era. Una lista è già, per come è fatta, la ricetta per accumularla; =accumulate= non fa che
+sostituire ogni =cons= con un'altra operazione e =nil= con un altro punto di partenza.
+
+Restano i due enumeratori.
+
+#+begin_src elisp
+(defun enumerate-interval (low high)
+  (if (> low high)
+      nil
+    (cons low (enumerate-interval (+ low 1) high))))
+(enumerate-interval 2 7)
+(defun enumerate-tree (tree)
+  (cond ((null tree) nil)
+        ((not (consp tree)) (list tree))
+        (t (append (enumerate-tree (car tree))
+                   (enumerate-tree (cdr tree))))))
+(enumerate-tree (list 1 (list 2 (list 3 4)) 5))
+#+end_src
+
+#+RESULTS:
+: enumerate-interval
+: (2 3 4 5 6 7)
+: enumerate-tree
+: (1 2 3 4 5)
+
+(Anche questi Emacs li ha: =number-sequence= e =flatten-tree=.) E ora le due procedure di prima,
+riscritte.
+
+#+begin_src elisp
+(defun sum-odd-squares (tree)
+  (accumulate #'+ 0
+              (g-map #'square
+                     (g-filter #'odd-p
+                               (enumerate-tree tree)))))
+(sum-odd-squares (list 1 (list 2 3) (list 4 5)))
+(defun even-fibs (n)
+  (accumulate #'cons nil
+              (g-filter #'even-p
+                        (g-map #'fib
+                               (enumerate-interval 0 n)))))
+(even-fibs 10)
+#+end_src
+
+#+RESULTS:
+: sum-odd-squares
+: 35
+: even-fibs
+: (0 2 8 34)
+
+Si leggono dal basso in alto, come il materiale le percorre, e dicono ciò che la tabella diceva. E i
+pezzi si rimontano. Il prodotto dei quadrati dei dispari di una lista, che nessuno ci aveva chiesto,
+costa una riga:
+
+#+begin_src elisp
+(accumulate #'* 1 (g-map #'square (g-filter #'odd-p (list 1 2 3 4 5))))
+#+end_src
+
+#+RESULTS:
+: 225
+
+In Racket la stessa riga, con le procedure che Racket ha già (e senza =#'=):
+
+#+begin_src racket
+(foldr * 1 (map square (filter odd? (list 1 2 3 4 5))))
+#+end_src
+
+#+RESULTS:
+: 225
+
+Tutto questo funziona per un accordo: ogni gesto riceve una lista e consegna una lista. La lista qui
+non è più un dato fra gli altri. È la forma in cui i pezzi si passano il lavoro, un'/interfaccia
+convenuta/, come il diametro dei tubi o lo scartamento dei binari. Finché tutti la rispettano, ogni
+pezzo nuovo si innesta su tutti i vecchi.
+
+Un prezzo c'è. Fra un gesto e l'altro si costruisce ogni volta una lista intera, anche se alla fine
+serviva un numero solo. Per cinque elementi non importa; per un milione sì. Al capitolo 9 vedremo
+come tenere questa eleganza senza pagarla, facendo in modo che ogni elemento percorra tutta la
+filiera prima che parta il successivo.
+
+* In controluce: la macchina è una lista
+
+Due cose di questo capitolo riguardano direttamente la macchina, e la seconda è una sorpresa.
+
+La prima. La regola di *eval* dice: per valutare una combinazione si valutano /tutte le sue parti/.
+Lo stesso gesto a tutti: è un =mapcar=. Quando scriveremo eval, la riga che valuta gli argomenti sarà
+proprio un =mapcar= di eval sulla lista degli operandi. E il risultato, la lista dei valori, è ciò
+che viene consegnato ad *apply*.
+
+L'=apply= di Emacs Lisp, lo si è visto al capitolo 1, non è nascosto. È una procedura come le altre,
+e prende esattamente questo: una procedura e una lista di argomenti.
+
+#+begin_src elisp
+(apply #'+ (list 1 2 3 4))
+(apply #'max (list 3 9 2))
+(apply #'cylinder-area (list 1 2))
+#+end_src
+
+#+RESULTS:
+: 10
+: 9
+: 18.84955592153876
+
+=(+ 1 2 3 4)= e =(apply #'+ (list 1 2 3 4))= fanno la stessa cosa; nella seconda, il lavoro di eval
+l'abbiamo fatto noi a mano, preparando la lista. E =funcall=, del capitolo 3, è lo stesso =apply=
+con gli argomenti scritti uno per uno invece che in una lista.
+
+La seconda. Si guardi come Emacs scrive una lista di tre elementi, e come noi scriviamo una somma.
+
+#+begin_example
+(1 2 3)
+(+ 2 3)
+#+end_example
+
+Sono la stessa scrittura. Una combinazione /ha la forma/ di una lista: una parentesi, delle cose in
+fila, una parentesi. Dal primo capitolo scriviamo programmi nella notazione dei dati, e solo ora
+abbiamo i dati per accorgercene. Manca un passo: un modo di dire a Emacs «questa non valutarla,
+dammela così com'è, come lista». Quel modo è un apostrofo, ed è il prossimo capitolo. (L'abbiamo già
+usato senza dirlo, in ='+= e in ='()=: era una promessa.)
+
+* Altrove
+
+*I quattro gesti* oggi sono dappertutto. In JavaScript sono metodi delle liste, e si leggono da
+sinistra a destra, nel verso in cui scorre il materiale:
+
+#+begin_example
+[1, 2, 3, 4, 5].filter(x => x % 2 == 1)
+               .map(x => x * x)
+               .reduce((a, b) => a + b, 0)      // 35
+#+end_example
+
+Python ha per questo una sintassi apposta, che fonde setaccio e trasformazione:
+
+#+begin_example
+sum(x * x for x in [1, 2, 3, 4, 5] if x % 2 == 1)   # 35
+#+end_example
+
+È comoda, ed è un costrutto in più da imparare, con le sue regole; qui sono tre procedure ordinarie,
+e una quarta la si aggiunge quando serve senza chiedere niente al linguaggio. Emacs Lisp ha le sue
+in una libreria, =seq=, che si legge come JavaScript se la si mette in fila con =thread-last=:
+
+#+begin_src elisp
+(thread-last (list 1 2 3 4 5)
+             (seq-filter #'odd-p)
+             (seq-map #'square)
+             (apply #'+))
+#+end_src
+
+#+RESULTS:
+: 35
+
+=thread-last= passa il risultato di ogni riga come /ultimo/ argomento della riga dopo: si legge nel
+verso in cui scorre il materiale, come le pipe qui sotto. Per raccogliere, =seq= ha =seq-reduce=, che
+vuole il punto di partenza in fondo:
+
+#+begin_src elisp
+(seq-reduce #'+ (list 1 9 25) 0)
+#+end_src
+
+#+RESULTS:
+: 35
+
+=seq-reduce= raccoglie da sinistra, =accumulate= da destra: per la somma è lo stesso, per altre
+operazioni no (l'esercizio 6).
+
+*La shell.* L'idea dell'interfaccia convenuta ha un'altra incarnazione celebre, nata da tutt'altra
+parte: le pipe di Unix, volute da Doug McIlroy e arrivate nel 1973.
+
+#+begin_example
+cat registro.txt | grep pagato | sort | uniq -c
+#+end_example
+
+Programmi piccoli, ciascuno con un gesto solo, che si passano righe di testo. L'accordo, lì, è la
+riga; qui è la lista. Il principio è lo stesso, e chi ha amato l'uno riconosce l'altro.
+
+*Che cosa c'è sotto.* Una «lista» di Python o un array di JavaScript non sono catene di coppie:
+sono caselle contigue in memoria. Si salta al millesimo elemento in un passo, ma aggiungere in testa
+costringe a spostare tutti gli altri. La catena di coppie fa l'opposto, e ha una virtù che le
+caselle non hanno: due liste possono avere la stessa coda senza che nessuna delle due lo sappia.
+Finché nessuno modifica niente, e per ora nessuno modifica niente, condividere è gratis e senza
+pericolo. (Emacs Lisp e Racket hanno anche le caselle contigue: si chiamano vettori, =[1 2 3]= in
+Emacs, =(vector 1 2 3)= in Racket.)
+
+* Alla prova
+
+1. Si scriva =last-pair=, che data una lista non vuota restituisce la lista che ne contiene soltanto
+   l'ultimo elemento: =(last-pair (list 23 72 149 34))= è =(34)=. Emacs la chiama =last=.
+
+2. Si scriva =g-reverse=, che rovescia una lista. Poi la si riscriva in modo che il processo sia
+   iterativo, con =named-let=. Quale delle due è venuta più naturale? Quale delle due regge una
+   lista di diecimila elementi?
+
+3. =g-reverse= rovescia solo il primo livello. Si scriva =deep-reverse=, che rovescia anche tutte le
+   liste contenute: da =((1 2) (3 4))= a =((4 3) (2 1))=.
+
+4. =accumulate= è più generale di quanto sembri. Si completino queste definizioni, senza usare
+   ricorsione esplicita:
+
+   #+begin_src elisp :eval no
+   (defun g-map (f items)
+     (accumulate (lambda (x rest) ....) nil items))
+   (defun g-append (list1 list2)
+     (accumulate #'cons .... ....))
+   (defun g-length (items)
+     (accumulate .... 0 items))
+   #+end_src
+
+5. Si riscriva =count-leaves= come una filiera: enumerare, trasformare, raccogliere.
+
+6. =accumulate= combina il primo elemento con il risultato del resto: lavora da destra. Si scriva
+   =fold-left=, che combina da sinistra, portandosi dietro il risultato parziale; il suo processo è
+   iterativo, e in Emacs Lisp lo si scrive con =named-let=. Che cosa danno
+   =(accumulate #'/ 1.0 (list 1 2 3))= e =(fold-left #'/ 1.0 (list 1 2 3))=? Quale proprietà deve
+   avere un'operazione perché i due versi diano sempre lo stesso risultato? (Perché =1.0= e non =1=?)
+
+7. Racket chiama =accumulate= con un altro nome, =foldr=, e =fold-left= =foldl=. Emacs ha
+   =seq-reduce= (da sinistra) e =cl-reduce= (da sinistra, o da destra con =:from-end t=). Si
+   verifichi che si comportano come le nostre, e si cerchi con =C-h f= che cosa accettano in più.
+
+Gli esercizi 1, 2, 3, 4, 5 e 6 vengono da SICP (2.17, 2.18, 2.27, 2.33, 2.35, 2.38).
+
+→ [[file:06-codice.org][6. Il codice è dato]]

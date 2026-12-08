@@ -1,0 +1,5 @@
+;;; manca.bot --- Il capitolo 16: un caso dimenticato  -*- mode: bottega -*-
+(claim pred (→ Nat Nat))
+(define (pred n)
+  (match n
+    ((add1 k) k)))
