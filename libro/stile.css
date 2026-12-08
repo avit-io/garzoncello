@@ -1,5 +1,8 @@
 /* Il libro in HTML, esportato da Org, in Ocra: ogni colore e carattere è un token di ocra.css (di
-   bottega), che viene prima. Qui si dice solo dove vanno le cose. */
+   bottega), che viene prima. Qui si dice solo dove vanno le cose, con un'eccezione: il vinaccia
+   della testata, che Ocra non ha. È un rosso scuro di terra, della famiglia del cinabro, e sotto i
+   testi in ocra tiene un contrasto di 6.5:1 e più, nel tema chiaro e nello scuro. */
+:root { --vinaccia: #5b1f2b; }
 body {
   background: var(--surface); color: var(--ink); font-family: var(--font-serif);
   font-size: 19px; line-height: 31px; margin: 0;
@@ -17,9 +20,9 @@ code, kbd, pre, tt { font-family: var(--font-mono); font-size: 0.85em; }
 code { background: var(--surface-sunken); padding: 0 0.2em; }
 ::selection { background: var(--selection); }
 
-/* La testata: una fascia scura, larga quanto la finestra, con il titolo in ocra. */
+/* La testata: una fascia vinaccia, larga quanto la finestra, con il titolo in ocra. */
 header {
-  background: var(--nero); color: var(--ocra-pastello);
+  background: var(--vinaccia); color: var(--ocra-pastello);
   margin: 0 calc(50% - 50vw) var(--space-10, 2.5rem);
   padding: var(--space-10, 2.5rem) calc(50vw - 50%) var(--space-6, 1.5rem);
   border-bottom: 6px solid var(--ocra);
@@ -34,7 +37,7 @@ header .subtitle {
 }
 /* Sopra il titolo di un capitolo, la strada per l'indice. */
 #org-div-home-and-up {
-  background: var(--nero); margin: 0; padding: var(--space-4, 1rem) max(var(--space-4, 1rem), calc(50% - 23rem)) 0;
+  background: var(--vinaccia); margin: 0; padding: var(--space-4, 1rem) max(var(--space-4, 1rem), calc(50% - 23rem)) 0;
   font-family: var(--font-sans); font-size: 0.8em; letter-spacing: 0.08em; text-transform: uppercase;
 }
 #org-div-home-and-up a { color: var(--ocra); text-decoration: none; }
