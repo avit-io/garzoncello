@@ -1,0 +1,486 @@
+#+title: 17. Il piano
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Prima di dipingere una parete il pittore la disegnava tutta, a grandezza vera, su grandi fogli incollati
+l'uno all'altro: il cartone. Poi il disegno si riportava sull'intonaco, bucandone i contorni e battendoci
+sopra un sacchetto di polvere di carbone. Il cartone era uno strumento, e a lavoro finito si buttava.
+
+Nel 1501 Leonardo, tornato a Firenze, espose in una stanza della Santissima Annunziata il cartone di una
+Sant'Anna. Il dipinto non esisteva. Vasari racconta che per due giorni la gente andò a vederlo, uomini e
+donne, giovani e vecchi, come si va alle feste solenni. Qualche anno dopo lui e Michelangelo prepararono
+i cartoni di due battaglie per Palazzo Vecchio; nessuna delle due fu mai dipinta, e per anni i pittori
+andarono a studiare quei fogli.
+
+Un cartone si può guardare, discutere, correggere, quando sul muro non c'è ancora niente. In questo
+capitolo i nostri programmi smettono di dipingere e cominciano a consegnare cartoni.
+
+* Fare, e non poter guardare
+
+Ecco un programma che fa qualcosa. Per non lanciare davvero niente, fingiamo: al posto di eseguire un
+comando ne scriviamo il nome, con =princ=, che stampa. E per vedere qui ciò che stampa, lo raccogliamo:
+=with-output-to-string= esegue un pezzo di programma e restituisce, come testo, tutto ciò che è stato
+stampato nel frattempo.
+
+#+begin_src elisp
+(defun release-now ()
+  (princ "go test ./...\n")
+  (princ "kubectl apply -f k8s/\n"))
+(with-output-to-string (release-now))
+#+end_src
+
+#+RESULTS:
+: release-now
+: "go test ./...
+: kubectl apply -f k8s/
+: "
+
+Si immagini che quelle due righe partano davvero: prima le prove, poi la messa in opera. Di questo
+programma vorremmo sapere due cose prima di lanciarlo. Che cosa farà? E le prove vengono davvero prima?
+
+Non c'è modo di chiederglielo. =release-now= è una procedura, e di una procedura si può fare una cosa
+sola: chiamarla. Chiamarla è agire. È la difficoltà del capitolo 8 nella sua forma più semplice: quando
+un'azione sta dentro il calcolo, guardare il calcolo vuol dire compiere l'azione.
+
+E c'è il capitolo scorso. In un linguaggio totale e senza assegnamento =princ= non esiste. Un programma
+calcola un valore, e basta.
+
+* Descrivere
+
+La via d'uscita è nell'ultima frase. Se un programma può soltanto calcolare un valore, che il valore sia
+la /descrizione/ di ciò che va fatto. Una descrizione è un dato, e i dati li sappiamo fare dal capitolo 7:
+liste con il cartiglio.
+
+#+begin_src elisp
+(defun process (line) (list 'process line))
+(defun ask (request) (list 'ask request))
+(defun then (plan next) (list 'then plan next))
+#+end_src
+
+#+RESULTS:
+: process
+: ask
+: then
+
+=(process "go test ./...")= descrive un processo da lanciare; non lancia niente. La chiamiamo una
+/richiesta/: una cosa che si può chiedere al mondo. =ask= ne fa un passo: «chiedi questo». =then= mette due
+passi in fila.
+
+#+begin_src elisp
+(defvar release
+  (then (ask (process "go test ./..."))
+        (ask (process "kubectl apply -f k8s/"))))
+release
+#+end_src
+
+#+RESULTS:
+: release
+: (then (ask (process "go test ./...")) (ask (process "kubectl apply -f k8s/")))
+
+=release= non è una procedura. È un valore, ed Emacs lo scrive: una lista dentro un'altra, scritta
+esattamente come l'abbiamo costruita. Lo chiamiamo un /piano/.
+
+A un piano si possono fare domande con procedure qualunque, perché è una lista. Questa ne elenca le
+richieste, nell'ordine.
+
+#+begin_src elisp
+(defun requests (plan)
+  (cond ((tagged-p plan 'ask) (list (cadr plan)))
+        ((tagged-p plan 'then)
+         (append (requests (cadr plan))
+                 (requests (caddr plan))))
+        (t nil)))
+(requests release)
+#+end_src
+
+#+RESULTS:
+: requests
+: ((process "go test ./...") (process "kubectl apply -f k8s/"))
+
+Alla prima domanda, che cosa farà, c'è una risposta, e ottenerla non ha fatto partire niente. È il
+capitolo 6 che torna un'altra volta: un programma fermo è un dato, e di un dato si può chiedere tutto.
+
+* Chi esegue
+
+Un piano da solo non fa niente. Serve qualcuno che lo percorra e, a ogni richiesta, vada a bussare al
+mondo.
+
+Il mondo lo rappresentiamo come al capitolo 7: una tabella. Per ogni specie di richiesta, una procedura
+che sa soddisfarla, e che chiamiamo /gestore/. La risposta di un gestore dice sempre com'è andata:
+=(done value)= se è andata bene, =(failed why)= se no. Una specie di richiesta che nessuno gestisce è
+anch'essa un fallimento, non un errore della macchina.
+
+#+begin_src elisp
+(defun done (value) (list 'done value))
+(defun failed (why) (list 'failed why))
+(defun answer (world request)
+  (cond ((null world)
+         (failed (list 'missing (car request))))
+        ((eq (car (car world)) (car request))
+         (funcall (cdr (car world)) request))
+        (t (answer (cdr world) request))))
+#+end_src
+
+#+RESULTS:
+: done
+: failed
+: answer
+
+E questo è chi esegue. Per ora conosce due forme.
+
+#+begin_src elisp
+(defun perform (plan world)
+  (cond ((tagged-p plan 'ask)
+         (answer world (cadr plan)))
+        ((tagged-p plan 'then)
+         (let ((outcome (perform (cadr plan) world)))
+           (if (tagged-p outcome 'done)
+               (perform (caddr plan) world)
+             outcome)))
+        (t (error "Non è un piano: %S" plan))))
+#+end_src
+
+#+RESULTS:
+: perform
+
+Una richiesta va al mondo, e la sua risposta è l'esito. Di due passi in fila si esegue il primo, e il
+secondo soltanto se il primo è riuscito; altrimenti l'esito del tutto è il fallimento del primo. Tutto
+qui.
+
+Ora un mondo. Il nostro finge ancora: il suo gestore dei processi scrive la riga invece di lanciarla, e
+risponde che è andata bene. E una piccola procedura, =watch=, ci mostra insieme ciò che è stato stampato e
+l'esito.
+
+#+begin_src elisp
+(defvar terminal
+  (list (cons 'process
+              (lambda (request)
+                (princ (concat (cadr request) "\n"))
+                (done "")))))
+(defun watch (plan world)
+  (let* ((outcome nil)
+         (printed (with-output-to-string
+                    (setq outcome (perform plan world)))))
+    (list :printed printed :outcome outcome)))
+(watch release terminal)
+#+end_src
+
+#+RESULTS:
+: terminal
+: watch
+: (:printed "go test ./...
+: kubectl apply -f k8s/
+: " :outcome (done ""))
+
+(I simboli con i due punti, =:printed= e =:outcome=, sono le parole chiave del capitolo 15: valgono sé
+stessi, e qui fanno da etichette.)
+
+E un mondo in cui le prove falliscono.
+
+#+begin_src elisp
+(defvar bad-day
+  (list (cons 'process
+              (lambda (request)
+                (if (equal (cadr request) "go test ./...")
+                    (failed (list 'exited 1 (cadr request)))
+                  (funcall (cdr (car terminal)) request))))))
+(watch release bad-day)
+#+end_src
+
+#+RESULTS:
+: bad-day
+: (:printed "" :outcome (failed (exited 1 "go test ./...")))
+
+Niente è stato scritto: la messa in opera non è partita. E il fallimento non è un errore che interrompe
+tutto e risale chissà dove. È un valore, che dice che cosa è fallito e come, e chi ha chiamato =perform=
+lo ha in mano.
+
+Lo stesso piano, due mondi. Si riconoscerà il =serve= del capitolo 13, e non a caso. Sostituire il mondo
+finto con uno che lancia davvero i processi vuol dire cambiare un gestore: in Emacs basterebbe
+=call-process= al posto di =princ=. Il piano resta la stessa lista.
+
+* Quando serve la risposta
+
+Fin qui nessun passo guardava la risposta del precedente. Spesso serve: leggere un numero di versione da
+un file, e poi usarlo. Ciò che viene dopo dipende da ciò che il mondo ha risposto, e quindi non può essere
+un dato già scritto. Dev'essere qualcosa che aspetta la risposta: una procedura.
+
+#+begin_src elisp
+(defun ret (value) (list 'ret value))
+(defun bind (plan next) (list 'bind plan next))
+(defun file-text (name) (list 'file-text name))
+(defvar tag-release
+  (bind (ask (file-text "VERSION"))
+        (lambda (version)
+          (ask (process (concat "git tag v" version))))))
+#+end_src
+
+#+RESULTS:
+: ret
+: bind
+: file-text
+: tag-release
+
+=bind= tiene insieme un piano e il resto: una procedura che, ricevuta la risposta, calcola il piano con cui
+proseguire. =ret= è il piano che non chiede niente e risponde con un valore già pronto.
+
+«Una domanda, e il resto del calcolo.» È la continuazione del capitolo 13. Là la macchina, arrivata a
+=ask=, si fermava e restituiva la domanda con la pila. Qui il programma non viene nemmeno eseguito per
+essere fermato: costruisce direttamente la domanda con il suo resto, e la consegna.
+
+Aggiungiamo due forme che servono subito. =branch= sceglie fra due piani secondo un sì o un no del mondo.
+=attempt= esegue un piano e ne consegna l'esito, riuscito o fallito che sia, come un valore su cui
+proseguire.
+
+#+begin_src elisp
+(defun branch (test yes no) (list 'branch test yes no))
+(defun attempt (plan) (list 'attempt plan))
+(defun perform (plan world)
+  (cond ((tagged-p plan 'ret)
+         (done (cadr plan)))
+        ((tagged-p plan 'ask)
+         (answer world (cadr plan)))
+        ((tagged-p plan 'then)
+         (let ((outcome (perform (cadr plan) world)))
+           (if (tagged-p outcome 'done)
+               (perform (caddr plan) world)
+             outcome)))
+        ((tagged-p plan 'bind)
+         (let ((outcome (perform (cadr plan) world)))
+           (if (tagged-p outcome 'done)
+               (perform (funcall (caddr plan) (cadr outcome)) world)
+             outcome)))
+        ((tagged-p plan 'branch)
+         (let ((outcome (perform (cadr plan) world)))
+           (if (tagged-p outcome 'done)
+               (perform (if (cadr outcome)
+                            (caddr plan)
+                          (cadddr plan))
+                        world)
+             outcome)))
+        ((tagged-p plan 'attempt)
+         (done (perform (cadr plan) world)))
+        (t (error "Non è un piano: %S" plan))))
+#+end_src
+
+#+RESULTS:
+: branch
+: attempt
+: perform
+
+Si guardi il ramo di =bind=, che è il cuore. =perform= esegue il primo piano. Se è riuscito, prende la
+risposta e la dà alla procedura: =(funcall (caddr plan) (cadr outcome))=. Quella chiamata è un calcolo
+puro, che restituisce un piano nuovo; e =perform= esegue quello. Chi esegue chiama chi calcola, che gli
+rende qualcosa da eseguire. Sono eval e apply che si chiamano a vicenda, come al capitolo 10, ma fra
+l'uno e l'altro adesso passa il mondo.
+
+Per provare serve un mondo che sappia anche leggere i file. Lo facciamo a parte, e poi li uniamo: una
+tabella più un'altra tabella è una tabella.
+
+#+begin_src elisp
+(defvar file-reader
+  (list (cons 'file-text
+              (lambda (request)
+                (if (equal (cadr request) "VERSION")
+                    (done "1.4.2")
+                  (failed (list 'missing (cadr request))))))))
+(watch tag-release (append terminal file-reader))
+(watch tag-release terminal)
+#+end_src
+
+#+RESULTS:
+: file-reader
+: (:printed "git tag v1.4.2
+: " :outcome (done ""))
+: (:printed "" :outcome (failed (missing file-text)))
+
+Nel primo caso il piano ha fatto due richieste a due mondi diversi, e =perform= ha mandato ciascuna al suo
+gestore guardandone il cartiglio. Nel secondo nessuno sapeva leggere i file, e l'esito lo dice.
+
+* Il prezzo di bind
+
+Chiediamo a =tag-release= ciò che abbiamo chiesto a =release=: che cosa farai? Bisogna insegnare a
+=requests= le forme nuove. Per quasi tutte è facile.
+
+#+begin_src elisp
+(defun requests (plan)
+  (cond ((tagged-p plan 'ask) (list (cadr plan)))
+        ((tagged-p plan 'then)
+         (append (requests (cadr plan))
+                 (requests (caddr plan))))
+        ((tagged-p plan 'branch)
+         (append (requests (cadr plan))
+                 (requests (caddr plan))
+                 (requests (cadddr plan))))
+        ((tagged-p plan 'attempt)
+         (requests (cadr plan)))
+        ((tagged-p plan 'bind)
+         (append (requests (cadr plan))
+                 (list 'unknown)))
+        (t nil)))
+(requests tag-release)
+#+end_src
+
+#+RESULTS:
+: requests
+: ((file-text "VERSION") unknown)
+
+Davanti a =bind= si sa che cosa chiede il primo piano. Del resto non si sa niente: è una =lambda=, e una
+=lambda=, si è detto al capitolo 13, è una scatola chiusa. Per sapere che cosa c'è dentro bisognerebbe
+darle una risposta, e la risposta non c'è finché il mondo non l'ha data.
+
+Con =branch= è diverso.
+
+#+begin_src elisp
+(defun file-exists (name) (list 'file-exists name))
+(defvar careful
+  (branch (ask (file-exists "go.mod"))
+          (ask (process "go test ./..."))
+          (ret "niente da provare")))
+(requests careful)
+#+end_src
+
+#+RESULTS:
+: file-exists
+: careful
+: ((file-exists "go.mod") (process "go test ./..."))
+
+Anche qui ciò che accadrà dipende dal mondo. Ma i due rami sono dati, scritti tutti e due nel piano, e si
+possono leggere prima. Non sappiamo quale strada verrà presa; sappiamo quali strade ci sono.
+
+È una distinzione che pesa. Un piano fatto di =then=, =branch= e =attempt= è leggibile per intero prima di
+partire. Un =bind= ci mette dentro un punto cieco. Chi scrive un piano ha quindi una ragione per usare lo
+strumento più debole che gli basta: =then= quando la risposta non serve, =branch= quando serve soltanto un
+sì o un no, =bind= quando non se ne può fare a meno. Il prossimo capitolo è su ciò che si guadagna a
+tenersi dalla parte leggibile.
+
+* Con i tipi
+
+Il nostro piano è una lista con un cartiglio, e niente vieta di scriverne uno storto: un =branch= con un
+ramo solo, un =bind= la cui procedura aspetta un numero e riceve un testo. In un linguaggio con i tipi dei
+capitoli scorsi il piano si dichiara, e quegli errori li trova il giudice. In bottega la dichiarazione
+avrebbe pressappoco questa forma:
+
+#+begin_src racket :eval no
+(data Cmd : (→ Type (Type 1))
+  (ret     : (→ A (Cmd A)))
+  (bind    : (∀ ((A Type)) (→ (Cmd A) (→ A (Cmd B)) (Cmd B))))
+  (then    : (∀ ((A Type)) (→ (Cmd A) (Cmd B) (Cmd B))))
+  (branch  : (→ (Cmd Bool) (Cmd A) (Cmd A) (Cmd A)))
+  (attempt : (→ (Cmd A) (Cmd (Outcome A))))
+  (ask     : (→ (Req A) (Cmd A))))
+#+end_src
+
+=data= dichiara un tipo elencandone i costruttori, che sono i nostri cartigli; =Nat= del capitolo 15 era
+dichiarato allo stesso modo, con =zero= e =add1=. =(Cmd A)= è il tipo di un piano che, eseguito, risponde
+con un =A=. Le righe si leggono con ciò che sappiamo dal capitolo 14, e dicono quello che il nostro
+=perform= dava per inteso:
+
+- =bind= prende un piano che risponde con un =A= e una procedura da =A= a un piano: la risposta dell'uno ha
+  il tipo che l'altra aspetta;
+- =branch= vuole per prima cosa un piano che risponde sì o no, e due rami con la stessa risposta: è la
+  regola di =if=;
+- =attempt= risponde con un =Outcome=, cioè =done= o =failed=: il fallimento è nel tipo;
+- =ask= prende una =(Req A)=, una richiesta la cui risposta è un =A=.
+
+=Req= è il tipo delle richieste, e va dichiarato allo stesso modo. Ogni sua riga dice che cosa si consegna
+al mondo e di che tipo è ciò che torna: un processo dà la sua uscita, un'osservazione dà un sì o un no.
+Chiedere una cosa che non è una richiesta, o usare una risposta come se fosse di un altro tipo, non è un
+guasto a metà dell'esecuzione: è un errore di tipo, e il piano non parte.
+
+Poi c'è ciò che i tipi non dicono e il capitolo scorso sì. La procedura dentro un =bind= è scritta in un
+linguaggio totale: ricevuta una risposta, finisce, e restituisce un piano. Calcolare un piano non tocca
+niente e termina sempre. Ciò che può non finire, o fallire, è il mondo; e sta tutto da una parte sola,
+in chi esegue.
+
+* In controluce: la macchina, divisa in due
+
+Nella pagina del capitolo 10 c'era una riga, in =m-apply=, che non abbiamo mai messo in discussione:
+=(apply proc args)=, per le primitive. Lì la macchina usciva da sé e faceva fare qualcosa a Emacs. Finché
+le primitive erano =+= e =car=, non c'era niente da dire. Ma da quella stessa porta passa anche =princ=, e
+chiunque agisca: nel mezzo di una valutazione, in un momento che dipende dall'ordine in cui la macchina
+visita le espressioni.
+
+Il piano toglie quella porta dal mezzo e la mette in fondo.
+
+|                              | la macchina del capitolo 10            | qui                                   |
+|------------------------------+----------------------------------------+---------------------------------------|
+| valutare                     | calcola, e ogni tanto agisce           | calcola un piano, e non agisce mai    |
+| le primitive che agiscono    | applicate durante la valutazione       | richieste, scritte nel piano          |
+| chi le esegue                | apply, nel mezzo                       | =perform=, dopo, in un posto solo     |
+| che cosa farà il programma   | lo si sa eseguendolo                   | lo si legge nel piano                 |
+| un errore del mondo          | interrompe la macchina                 | è un esito, un valore                 |
+| il mondo                     | uno, quello vero                       | una tabella, che si sceglie           |
+
+Eval e apply ci sono ancora tutti e due, e si chiamano ancora a vicenda. Ma eval è diventato puro, e
+totale; apply è diventato piccolo, e non decide niente: percorre il piano e porta le richieste a chi le
+sa soddisfare. Le decisioni, cioè l'ordine dei passi, i rami, che cosa fare di un fallimento, stanno
+scritte nel piano, dove si vedono.
+
+I momenti, che al capitolo 11 erano due, sono diventati tre: si /controlla/ il programma, e sono i tipi;
+si guarda il /piano/ che calcola, senza eseguirlo; e lo si /esegue/.
+
+* Altrove
+
+*Haskell* è il linguaggio in cui questa idea è diventata famosa. Al capitolo 11 si era detto che ha
+tenuto l'ordine normale e ha rinunciato all'assegnamento, e ci si poteva chiedere come faccia a scrivere
+su un file. Fa così: un valore di tipo =IO a= non è un'azione, è la descrizione di un'azione che risponde
+con un =a=. Un programma intero è un solo grande valore di quel tipo, e ad agire è chi lo riceve.
+L'operatore che lega un passo al seguente si scrive =>>== e si legge /bind/.
+
+*Guardare prima di fare* è un'abitudine di chi amministra macchine. =make -n= stampa i comandi che
+eseguirebbe. Terraform separa i due momenti con due comandi, che si chiamano proprio =plan= e =apply=. Una
+base di dati, davanti a =EXPLAIN=, mostra come eseguirebbe un'interrogazione, e non la esegue.
+
+*E in Emacs* lo si fa tutti i giorni senza chiamarlo così. In dired, l'elenco dei file di una cartella,
+=d= non cancella un file: lo segna con una =D= in testa alla riga. Si segnano quanti se ne vuole, si
+guarda l'elenco dei segni, se ne tolgono, e soltanto =x= esegue. Lo stesso fa l'elenco dei pacchetti: si
+segna che cosa installare e che cosa togliere, e =x= esegue il piano. I segni sono il piano, scritto
+sopra le cose che toccherà, e leggibile prima.
+
+*Le interfacce.* In React una componente non disegna sullo schermo: restituisce la descrizione di ciò che
+vorrebbe vedere, e una parte della libreria la confronta con quella di prima e tocca lo schermo dove
+serve. In Elm la funzione che reagisce a un evento restituisce lo stato nuovo insieme a un valore che
+descrive che cosa chiedere al mondo.
+
+*=.then=.* In JavaScript una promessa è un calcolo che darà una risposta più tardi, e =p.then(f)= dice che
+cosa fare della risposta: è un =bind=. La differenza è che la promessa è già partita quando la si ha in
+mano. Un piano non è partito.
+
+* Alla prova
+
+1. Si scriva un mondo che, invece di stampare le righe, le raccoglie in una lista che si può leggere dopo.
+   (Serve lo stato racchiuso del capitolo 8.) È un mondo che non tocca niente: a che cosa può servire?
+
+2. Si aggiunga la forma =or-else=: esegue il primo piano, e se fallisce esegue il secondo. Poi la si
+   riscriva usando soltanto =attempt= e =bind=. Che cosa si perde, con la seconda versione, davanti a
+   =requests=?
+
+3. =then= si può scrivere con =bind= e una procedura che ignora il proprio argomento. Lo si faccia, e si
+   chieda a =requests= che cosa farà =release= scritto così. È il prezzo di =bind=, pagato senza motivo.
+
+4. Si aggiunga la forma =fmap=, che esegue un piano e trasforma la risposta con una procedura, senza
+   chiedere altro al mondo. Che cosa dice =requests= di un piano con =fmap=? Perché, a differenza di
+   =bind=, non c'è un punto cieco?
+
+5. Si scriva un piano che prova a fare una cosa fino a tre volte, fermandosi alla prima che riesce. È il
+   carburante del capitolo scorso. Si può scrivere senza =bind=?
+
+6. Un gestore può chiedere a una persona. Si scriva un mondo in cui la richiesta =(confirm "procedo?")=
+   viene soddisfatta da una procedura che risponde sempre sì, e uno in cui risponde sempre no; poi uno,
+   da provare dentro Emacs, che lo chiede davvero con =y-or-n-p=. Poi un piano che mette in opera soltanto
+   dopo una conferma.
+
+7. Si scriva =run-plan=, che percorre un piano come =perform= ma senza usare la ricorsione di Emacs Lisp
+   per ricordare che cosa resta da fare: con una pila e un trampolino, come al capitolo 13. Che cosa
+   diventa possibile, avendola?
+
+8. I gestori di =bad-day= e di =terminal= decidono qualcosa? Si provi a scrivere un gestore che, ricevuta
+   una richiesta, ne fa in realtà due. Perché un mondo fatto così toglierebbe valore a ciò che si legge
+   nel piano?
+
+Fuori da qui, una struttura come il nostro piano si chiama monade libera, e i gestori interpreti o
+/handler/. L'idea di tenere gli effetti fuori dal calcolo descrivendoli viene, per la via di Haskell, da
+Eugenio Moggi e Philip Wadler, intorno al 1990.
+
+→ [[file:18-teoremi.org][18. Teoremi su un piano]]

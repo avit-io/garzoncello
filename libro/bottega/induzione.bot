@@ -1,0 +1,38 @@
+;;; induzione.bot --- Il capitolo 19: l'induzione, in bottega  -*- mode: bottega -*-
+
+; Il principio di induzione, come tipo; e la sua dimostrazione, che è proof-for.
+(claim ind-Nat (Π ((n Nat) (mot (→ Nat Type)))
+                 (→ (mot zero)
+                    (Π ((k Nat)) (→ (mot k) (mot (add1 k))))
+                    (mot n))))
+(define (ind-Nat n mot base passo)
+  (match n
+    (zero base)
+    ((add1 k) (passo k (ind-Nat k mot base passo)))))
+
+; La proposizione del capitolo 15, con ind-Nat: il motivo è l'enunciato con il buco.
+(claim +-zero (Π ((n Nat)) (≡ (+ n 0) n)))
+(define (+-zero n)
+  (ind-Nat n (λ (k) (≡ (+ k 0) k))
+           refl
+           (λ (k ih) (cong add1 ih))))
+
+; La seconda proposizione del capitolo, con la ricorsione: l'ipotesi è la chiamata su k.
+(claim +-add1 (Π ((n Nat) (m Nat)) (≡ (+ n (add1 m)) (add1 (+ n m)))))
+(define (+-add1 n m)
+  (match n
+    (zero     refl)
+    ((add1 k) (cong add1 (+-add1 k m)))))
+
+; Un tipo che dipende da un numero.
+(data Vec : (→ Type Nat Type)
+  (vnil  : (Vec A zero))
+  (vcons : (→ A (Vec A n) (Vec A (add1 n)))))
+
+(claim testa (→ (Vec A (add1 n)) A))
+(define (testa v)
+  (match v
+    ((vcons a _) a)))
+
+(claim tre (Vec Nat 3))
+(define tre (vcons 7 (vcons 8 (vcons 9 vnil))))

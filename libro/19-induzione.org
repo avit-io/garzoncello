@@ -1,0 +1,590 @@
+#+title: 19. L'induzione
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Cennino Cennini apre il suo libro dicendo chi è, e lo dice in un modo solo: nominando il maestro. Ha
+imparato l'arte in dodici anni da Agnolo Gaddi. Agnolo l'aveva imparata da Taddeo, suo padre. Taddeo era
+stato tenuto a battesimo da Giotto, e ne era stato discepolo per ventiquattro anni. E Giotto, aggiunge
+Cennino, è colui che mutò l'arte del dipingere di greco in latino.
+
+Cennino non sostiene di aver visto dipingere Giotto: era morto da decenni. Sostiene due cose più piccole.
+Che Giotto aveva l'arte, e che in quelle botteghe chi stava accanto a un maestro per abbastanza anni la
+riceveva. Da queste due segue che l'aveva Taddeo, poi Agnolo, poi lui; e sarebbe seguito per il centesimo
+della fila come per il terzo, senza che nessuno dovesse andare a controllare uno per uno.
+
+Un primo, e un passo che porta da ciascuno al successivo. È il modo di dimostrare una cosa per tutti, e in
+questo capitolo lo diamo al giudice.
+
+* Che cosa è rimasto in sospeso
+
+Al capitolo 15 avevamo scritto una proposizione vera e il nostro giudice non era riuscito a dimostrarla:
+sommare zero a un numero lo lascia com'è, per ogni numero. =refl= calcolava i due lati con =m-eval=, e
+=m-eval= davanti a un nome senza valore si ferma con un errore. Bottega l'aveva accettata, in =zero.bot=,
+e noi l'avevamo preso sulla parola.
+
+Servono due cose, e sono le due strade dette allora. Un calcolo che davanti a un'incognita non si arrende,
+e va avanti fin dove può. E un modo di dimostrare per tutti i numeri avendo ragionato su due casi
+soltanto.
+
+Per tutte e due occorre sapere di che cosa è fatto un numero. Finora i numeri erano quelli di Emacs Lisp,
+e ce li siamo trovati pronti. Qui ce li costruiamo, come al capitolo 4 ci eravamo costruiti le coppie.
+
+* Un numero è un dato
+
+Un naturale è =zero=, oppure il successore di un altro naturale: =(add1 k)=. Non c'è altro. Tre è il
+successore del successore del successore di zero.
+
+#+begin_src elisp
+(defun nat (n)
+  (if (= n 0)
+      'zero
+    (list 'add1 (nat (- n 1)))))
+(nat 3)
+#+end_src
+
+#+RESULTS:
+: nat
+: (add1 (add1 (add1 zero)))
+
+Sono liste con il cartiglio, come le figure del capitolo 7, e le specie sono due. Scrivere i numeri così è
+scomodo, e =nat= serve a non farlo a mano. Ma ha un pregio che le cifre non hanno: di un numero scritto in
+questo modo si vede come è stato fatto, e chi deve ragionare su /tutti/ i numeri ha due casi da guardare.
+
+La somma si definisce guardando il primo addendo. Zero più /b/ è /b/. Il successore di /k/, più /b/, è il
+successore di /k/ più /b/.
+
+Scriviamo la procedura che calcola. Le espressioni sono dati, come al capitolo 6: =zero=, =(add1 e)=,
+=(plus a b)=, e i nomi. La chiamiamo =norm=, perché porta un'espressione alla sua forma più semplice.
+
+#+begin_src elisp
+(defun norm (e)
+  (cond ((tagged-p e 'add1)
+         (list 'add1 (norm (cadr e))))
+        ((tagged-p e 'plus)
+         (norm-plus (norm (cadr e)) (norm (caddr e))))
+        (t e)))
+(defun norm-plus (a b)
+  (cond ((eq a 'zero) b)
+        ((tagged-p a 'add1)
+         (list 'add1 (norm-plus (cadr a) b)))
+        (t (list 'plus a b))))
+(norm (list 'plus (nat 2) (nat 1)))
+#+end_src
+
+#+RESULTS:
+: norm
+: norm-plus
+: (add1 (add1 (add1 zero)))
+
+Due più uno fa tre. Fin qui è una macchina come le altre, più piccola. La differenza sta nelle due righe
+che cominciano con =t=.
+
+* Calcolare con un'incognita
+
+La prima dice che un nome resta com'è: non c'è un ambiente dove cercarlo, e nessuno se ne lamenta. Un nome
+è un numero che non si conosce. La seconda dice che cosa fare quando il primo addendo non è né zero né un
+successore: si lascia la somma dov'è, scritta.
+
+#+begin_src elisp
+(norm '(plus zero n))
+(norm (list 'plus (nat 2) 'n))
+(norm '(plus n zero))
+#+end_src
+
+#+RESULTS:
+: n
+: (add1 (add1 n))
+: (plus n zero)
+
+Le tre risposte vanno lette piano, perché contengono tutto il capitolo.
+
+Zero più /n/ fa /n/, e la macchina lo sa senza sapere chi è /n/: è la prima riga della definizione. Due
+più /n/ è il successore del successore di /n/: i due =add1= sono stati tolti dal primo addendo e messi
+fuori, e poi la macchina si è fermata, perché ciò che resta è /n/ e di lui non sa niente.
+
+/n/ più zero resta /n/ più zero. La somma guarda il primo addendo, il primo addendo è un'incognita, e non
+c'è una riga della definizione che si possa applicare. Il calcolo è /bloccato/.
+
+Ora il giudice. Una dimostrazione di un'uguaglianza, per cominciare, è =refl=, e vale quando i due lati,
+calcolati, sono la stessa espressione.
+
+#+begin_src elisp
+(defun prove (proof goal hyps)
+  (let ((a (norm (cadr goal)))
+        (b (norm (caddr goal))))
+    (cond ((eq proof 'refl)
+           (if (equal a b)
+               t
+             (error "refl: non sono la stessa cosa: %S e %S" a b)))
+          (t (error "Non è una dimostrazione: %S" proof)))))
+(defun theorem (goal proof)
+  (prove proof goal nil))
+(theorem '(Equal (plus zero n) n) 'refl)
+(theorem '(Equal (plus n zero) n) 'refl)
+#+end_src
+
+#+RESULTS:
+: prove
+: theorem
+: t
+: *** Eval error ***  refl: non sono la stessa cosa: (plus n zero) e n
+
+La prima è una proposizione su tutti i numeri, dimostrata calcolando. Al capitolo 15 non sarebbe passata.
+La seconda è altrettanto vera, e non passa.
+
+Che due proposizioni così simili abbiano una sorte così diversa è un fatto con cui chi usa questi
+linguaggi impara a convivere. Ci sono due uguaglianze. Una il giudice la vede da sé, calcolando, e dipende
+da come le definizioni sono scritte: se la somma guardasse il secondo addendo, le due sorti si
+scambierebbero. L'altra è l'uguaglianza che si dimostra. =refl= porta dalla prima alla seconda, e per ciò
+che la prima non vede serve altro.
+
+* Un primo, e un passo
+
+Di /n/ il giudice non sa chi è, ma sa di che cosa è fatto: è =zero=, oppure è =(add1 k)= per qualche /k/.
+Proviamo a mettere nell'enunciato l'uno e l'altro, e guardiamo che cosa fa il calcolo.
+
+#+begin_src elisp
+(norm '(plus zero zero))
+(norm '(plus (add1 k) zero))
+#+end_src
+
+#+RESULTS:
+: zero
+: (add1 (plus k zero))
+
+Con zero si sblocca del tutto, e l'uguaglianza con zero è evidente. Con =(add1 k)= si sblocca di un passo:
+il successore esce, e dentro resta /k/ più zero. Bisogna dimostrare che =(add1 (plus k zero))= è uguale ad
+=(add1 k)=.
+
+Dentro quei due =add1= c'è la proposizione di partenza, con /k/ al posto di /n/. Se la sapessimo già per
+/k/, avremmo finito: due cose uguali restano uguali quando a tutte e due si mette davanti un successore.
+
+L'induzione è il permesso di saperla già per /k/. Diamo al giudice tre forme nuove.
+
+- =(induction n base k ih step)= dimostra una proposizione ragionando su =n=. =base= deve dimostrarla con
+  =zero= al posto di =n=. =step= deve dimostrarla con =(add1 k)=, e mentre lo fa può usare, sotto il nome
+  =ih=, la proposizione con =k=.
+- Un nome è un'ipotesi: vale se dice ciò che c'è da dimostrare.
+- =(cong p)= dimostra che due successori sono uguali, se =p= dimostra che è uguale ciò che sta dentro.
+
+Per mettere un'espressione al posto di un nome c'è =subst-name=, dal capitolo 15. Le ipotesi stanno in
+una lista di coppie, nome e proposizione: una lista di associazione, come gli ambienti del capitolo 10
+prima che li facessimo a cornici.
+
+#+begin_src elisp
+(defun hypothesis (name hyps)
+  (cond ((null hyps) (error "Nessuna ipotesi si chiama %S" name))
+        ((eq (car (car hyps)) name) (cdr (car hyps)))
+        (t (hypothesis name (cdr hyps)))))
+(defun prove (proof goal hyps)
+  (let ((a (norm (cadr goal)))
+        (b (norm (caddr goal))))
+    (cond ((eq proof 'refl)
+           (if (equal a b)
+               t
+             (error "refl: non sono la stessa cosa: %S e %S" a b)))
+          ((symbolp proof)
+           (let ((h (hypothesis proof hyps)))
+             (if (and (equal (norm (cadr h)) a)
+                      (equal (norm (caddr h)) b))
+                 t
+               (error "L'ipotesi dice un'altra cosa: %S" h))))
+          ((tagged-p proof 'cong)
+           (if (and (tagged-p a 'add1) (tagged-p b 'add1))
+               (prove (cadr proof)
+                      (list 'Equal (cadr a) (cadr b))
+                      hyps)
+             (error "cong: non sono due successori: %S e %S" a b)))
+          ((tagged-p proof 'induction)
+           (let ((n (nth 1 proof))
+                 (base (nth 2 proof))
+                 (k (nth 3 proof))
+                 (ih (nth 4 proof))
+                 (step (nth 5 proof)))
+             (and (prove base (subst-name goal n 'zero) hyps)
+                  (prove step
+                         (subst-name goal n (list 'add1 k))
+                         (cons (cons ih (subst-name goal n k)) hyps)))))
+          (t (error "Non è una dimostrazione: %S" proof)))))
+#+end_src
+
+#+RESULTS:
+: hypothesis
+: prove
+
+Il ramo dell'induzione è corto, e fa tre sostituzioni nello stesso enunciato: con =zero= per la base, con
+=(add1 k)= per il passo, con =k= per l'ipotesi che il passo riceve. (=nth= conta da zero, e il primo
+elemento della lista è il cartiglio =induction=: per questo i pezzi vanno da 1 a 5.)
+
+#+begin_src elisp
+(theorem '(Equal (plus n zero) n)
+         '(induction n refl k ih (cong ih)))
+#+end_src
+
+#+RESULTS:
+: t
+
+Dimostrata, per ogni /n/. È la proposizione che al capitolo 15 avevamo lasciato lì.
+
+Un giudice si misura da ciò che rifiuta. Ecco due dimostrazioni sbagliate della stessa cosa: una che nel
+passo spera di cavarsela calcolando, una che usa l'ipotesi senza metterci davanti il successore.
+
+#+begin_src elisp
+(theorem '(Equal (plus n zero) n)
+         '(induction n refl k ih refl))
+(theorem '(Equal (plus n zero) n)
+         '(induction n refl k ih ih))
+#+end_src
+
+#+RESULTS:
+: *** Eval error ***  refl: non sono la stessa cosa: (add1 (plus k zero)) e (add1 k)
+: *** Eval error ***  L’ipotesi dice un’altra cosa: (Equal (plus k zero) k)
+
+Il primo messaggio mostra il punto esatto in cui il calcolo si blocca. Il secondo dice che l'ipotesi parla
+di /k/, e ciò che c'era da dimostrare parlava del suo successore.
+
+* Su che cosa ragionare
+
+Una seconda proposizione, con due incognite: /n/ più il successore di /m/ è il successore di /n/ più /m/.
+La definizione della somma dice questo del primo addendo; del secondo no, e va dimostrato.
+
+#+begin_src elisp
+(theorem '(Equal (plus n (add1 m)) (add1 (plus n m)))
+         '(induction n refl k ih (cong ih)))
+#+end_src
+
+#+RESULTS:
+: t
+
+La dimostrazione è la stessa di prima, lettera per lettera, e non è un caso: la somma scende nel primo
+addendo, e la dimostrazione scende con lei. Chi prova a ragionare sull'altro si ferma alla base.
+
+#+begin_src elisp
+(theorem '(Equal (plus n (add1 m)) (add1 (plus n m)))
+         '(induction m refl k ih (cong ih)))
+#+end_src
+
+#+RESULTS:
+: *** Eval error ***  refl: non sono la stessa cosa: (plus n (add1 zero)) e (add1 (plus n zero))
+
+Mettere zero al posto di /m/ non sblocca niente, perché la somma non guarda lì. È la regola pratica di chi
+dimostra con questi strumenti, e vale ben oltre la somma: si ragiona sull'argomento che la definizione
+smonta.
+
+* La dimostrazione è un programma
+
+Al capitolo 15 si era detto che una proposizione universale è una freccia con il nome: una procedura che,
+dato un numero, restituisce la prova per quel numero. Se è così, la nostra dimostrazione per induzione si
+deve poter /chiamare/. Lo si fa in poche righe: la prova per zero è la base, e la prova per il successore
+di /k/ è il passo, con la prova per /k/ messa al posto dell'ipotesi.
+
+#+begin_src elisp
+(defun proof-for (proof number)
+  (let ((base (nth 2 proof))
+        (ih (nth 4 proof))
+        (step (nth 5 proof)))
+    (if (= number 0)
+        base
+      (subst-name step ih (proof-for proof (- number 1))))))
+(defvar plus-zero '(induction n refl k ih (cong ih)))
+(proof-for plus-zero 0)
+(proof-for plus-zero 3)
+#+end_src
+
+#+RESULTS:
+: proof-for
+: plus-zero
+: refl
+: (cong (cong (cong refl)))
+
+La prova per tre è fatta di tre =cong= intorno a un =refl=, senza induzione e senza ipotesi. Il giudice la
+accetta per ciò che è.
+
+#+begin_src elisp
+(theorem (list 'Equal (list 'plus (nat 3) 'zero) (nat 3))
+         (proof-for plus-zero 3))
+#+end_src
+
+#+RESULTS:
+: t
+
+Si guardi =proof-for=: un valore per zero, e un passo che dal risultato per /k/ dà quello per il
+successivo. È =repeat=, la ripetizione che al capitolo 16 avevamo restituito al linguaggio dopo avergli
+tolto la ricorsione. Lì il risultato era un numero. Qui è una prova, e di una proposizione diversa a ogni
+giro: la prova per tre non è la prova per due. È la sola differenza, e basta a farne un'altra cosa.
+
+Per questo l'induzione non riapre la falla del capitolo 15. Là =lie= dimostrava che uno è uguale a due
+chiamando sé stessa senza mai scendere. Qui l'ipotesi è concessa soltanto per /k/ mentre si dimostra per
+=(add1 k)=, cioè per un pezzo di ciò su cui si ragiona. Si scende, e il fondo è in vista. La condizione
+che rende totale un programma è la stessa che rende onesta una dimostrazione.
+
+* A bottega
+
+Ecco di nuovo la pagina di =zero.bot=, che al capitolo 15 bottega aveva accettato e noi avevamo preso
+sulla parola.
+
+#+begin_src racket :eval no
+(claim +-zero (Π ((n Nat)) (≡ (+ n 0) n)))
+(define (+-zero n)
+  (match n
+    (zero     refl)
+    ((add1 k) (cong add1 (+-zero k)))))
+#+end_src
+
+Adesso si riconosce ogni parola. I due casi di =match= sono la base e il passo. =cong add1= è il nostro
+=cong=, che qui dice anche quale procedura mette davanti ai due lati. E dove noi scrivevamo =ih= c'è
+=(+-zero k)=: l'ipotesi non ha un nome speciale, perché è la dimostrazione stessa chiamata su =k=. In
+bottega non c'è una forma apposta per l'induzione. C'è la ricorsione, e il giudice controlla che scenda,
+come al capitolo 16.
+
+La forma apposta, chi la vuole, se la scrive, e il suo tipo merita di essere letto riga per riga. Sta in
+cima a =libro/bottega/induzione.bot=:
+
+#+begin_src racket :eval no
+(claim ind-Nat (Π ((n Nat) (mot (→ Nat Type)))
+                 (→ (mot zero)
+                    (Π ((k Nat)) (→ (mot k) (mot (add1 k))))
+                    (mot n))))
+(define (ind-Nat n mot base passo)
+  (match n
+    (zero base)
+    ((add1 k) (passo k (ind-Nat k mot base passo)))))
+
+(claim +-zero (Π ((n Nat)) (≡ (+ n 0) n)))
+(define (+-zero n)
+  (ind-Nat n (λ (k) (≡ (+ k 0) k))
+           refl
+           (λ (k ih) (cong add1 ih))))
+
+(claim +-add1 (Π ((n Nat) (m Nat)) (≡ (+ n (add1 m)) (add1 (+ n m)))))
+(define (+-add1 n m)
+  (match n
+    (zero     refl)
+    ((add1 k) (cong add1 (+-add1 k m)))))
+#+end_src
+
+=mot= è ciò che si vuole dimostrare, scritto come una procedura che per ogni numero dà un tipo: è il nostro
+enunciato, con il buco dove va /n/, e le tre sostituzioni di =prove= sono qui tre applicazioni. Servono una
+prova di =(mot zero)= e un passo che per ogni /k/ porta da =(mot k)= a =(mot (add1 k))=; se ne ricava =(mot
+n)=. Il corpo è =proof-for=. Questo tipo è il principio di induzione, e questa procedura ne è la
+dimostrazione.
+
+Sotto, =+-zero= scritto con =ind-Nat=: il motivo è l'enunciato con il buco, la base è =refl=, il passo
+riceve /k/ e la sua ipotesi, e si chiama proprio =ih=. E =+-add1=, la seconda proposizione del capitolo,
+scritta con la ricorsione, ragionando sul primo addendo come abbiamo imparato a fare.
+
+#+begin_src elisp
+(garzone-bottega "bottega/induzione.bot" 'garzone-induzione)
+(get 'garzone-induzione 'bottega-theorems)
+#+end_src
+
+#+RESULTS:
+: garzone-induzione
+: ("+-zero : (Π ((n Nat)) (≡ (+ n 0) n))" "+-add1 : (Π ((n Nat)) (Π ((m Nat)) (≡ (+ n (add1 m)) (add1 (+ n m)))))")
+
+Accettato. Le due dimostrazioni sono finite fra i teoremi, come testo. Il principio di induzione, invece,
+è diventato una procedura di Emacs, perché il suo tipo dice come fare un =(mot n)= per un =mot=
+qualunque, anche uno che dà tipi di dati e non proposizioni. Lo si può chiamare.
+
+#+begin_src elisp
+(garzone-induzione-ind-Nat 5 nil 0
+                           (lambda (k) (lambda (acc) (+ acc 2))))
+#+end_src
+
+#+RESULTS:
+: 10
+
+Cinque volte il passo, a partire da zero: dieci. È =repeat= del capitolo 16, uscito da bottega. Tre cose
+del modo in cui bottega traduce si vedono da questa chiamata. I naturali, che per il giudice sono =zero= e
+=add1=, una volta controllati diventano interi di Emacs, perché a quel punto nessuno deve più ragionarci
+sopra. Il motivo c'è ancora come argomento, ma serve soltanto al giudice, e gli si può dare =nil=. E il
+passo prende i suoi due argomenti uno alla volta: una =lambda= che restituisce una =lambda=, come
+quelle che =compose= costruiva al capitolo 3.
+
+Ora le due dimostrazioni sbagliate, date a bottega. Quella che nel passo spera di cavarsela calcolando:
+
+#+begin_src racket :eval no
+(define (+-zero n)
+  (match n
+    (zero     refl)
+    ((add1 k) refl)))
+#+end_src
+
+#+begin_src elisp
+(garzone-bottega "bottega/passo.bot" 'garzone-passo)
+#+end_src
+
+#+RESULTS:
+: "bottega/passo.bot:6:14: +-zero: refl: expected (≡ (+ (add1 k) 0) (add1 k)), found (≡ (+ (add1 k) 0) (+ (add1 k) 0))"
+
+E quella che ragiona sull'addendo sbagliato:
+
+#+begin_src racket :eval no
+(define (+-add1 n m)
+  (match m
+    (zero     refl)
+    ((add1 k) (cong add1 (+-add1 n k)))))
+#+end_src
+
+#+begin_src elisp
+(garzone-bottega "bottega/lato.bot" 'garzone-lato)
+#+end_src
+
+#+RESULTS:
+: "bottega/lato.bot:5:14: +-add1: refl: expected (≡ (+ n 1) (add1 (+ n 0))), found (≡ (+ n 1) (+ n 1))"
+
+Sono i nostri due messaggi, scritti in un altro modo. =refl= dimostra soltanto che una cosa è uguale a
+sé stessa; bottega mette accanto ciò che c'era da dimostrare, /expected/, e ciò che =refl= dimostrerebbe
+lì, /found/: il lato sinistro uguale a sé stesso. Calcolando, i due non si incontrano. Nel primo caso
+=(+ (add1 k) 0)= si sblocca di un passo e poi si ferma su /k/, come da noi. Nel secondo bottega si è
+fermato alla base, come il nostro giudice: con =m= a zero, =(+ n 1)= resta lì, bloccato su /n/.
+
+Un'ultima cosa va detta sulla riga che dichiara i numeri. In bottega =Nat= non è dato dal linguaggio: sta
+nella libreria, dichiarato con =data= come le figure del capitolo 7, con i suoi due costruttori. Lo stesso
+vale per l'uguaglianza, che ha un costruttore solo, =refl=. E con la stessa parola si dichiarano tipi che
+dipendono da valori. Anche questi sono in =induzione.bot=:
+
+#+begin_src racket :eval no
+(data Vec : (→ Type Nat Type)
+  (vnil  : (Vec A zero))
+  (vcons : (→ A (Vec A n) (Vec A (add1 n)))))
+
+(claim testa (→ (Vec A (add1 n)) A))
+(define (testa v)
+  (match v
+    ((vcons a _) a)))
+
+(claim tre (Vec Nat 3))
+(define tre (vcons 7 (vcons 8 (vcons 9 vnil))))
+#+end_src
+
+Un =(Vec Nat 3)= è una lista di tre numeri, e la lunghezza sta nel tipo. =testa= ha un caso solo, e
+bottega non chiede l'altro: =vnil= sta in =(Vec A zero)=, e zero non è mai un =(add1 n)=. Chiedere il
+primo elemento di una lista vuota è un programma che non si riesce a scrivere, come la divisione per zero
+del capitolo 15: bottega risponde che =vnil= ha lunghezza zero dove ne serviva una che fosse il
+successore di qualcosa.
+
+#+begin_src elisp
+(garzone-induzione-tre)
+(garzone-induzione-testa 2 (garzone-induzione-tre))
+#+end_src
+
+#+RESULTS:
+: (vcons 2 7 (vcons 1 8 (vcons 0 9 (vnil))))
+: 7
+
+Così è fatto un vettore, una volta tradotto: liste con il cartiglio, come le nostre, e in ciascuna, dopo
+il cartiglio, la lunghezza di ciò che segue. È la =n= che nel tipo di =vcons= non avevamo scritto e che
+bottega ha ricostruito da sé; e la vuole anche =testa=, come primo argomento. Dentro bottega non la si
+scrive mai. Da Emacs, che i tipi non li vede, bisogna dargliela a mano.
+
+Su un tipo così si ragiona allo stesso modo che sui numeri: un caso per costruttore, e nel caso che
+contiene un pezzo più piccolo la chiamata ricorsiva è l'ipotesi.
+
+* In controluce: la stessa forma, quattro volte
+
+|                            | per zero              | per il successore di k               | che cosa esce                      |
+|----------------------------+-----------------------+--------------------------------------+------------------------------------|
+| il processo del capitolo 2 | il caso che si ferma  | la chiamata su un numero più piccolo | un valore                          |
+| =repeat=                   | il valore di partenza | il passo, dal risultato fin lì       | un valore, di un tipo solo         |
+| l'induzione                | la base               | il passo, dall'ipotesi               | una prova, diversa per ogni numero |
+| il dato                    | =zero=                | =(add1 k)=                           | il numero stesso                   |
+
+L'ultima riga spiega le altre. Un naturale si fa in due modi, e ogni cosa che si voglia dire di tutti i
+naturali va detta per quei due. Chi dichiara un tipo di dati elencandone i costruttori dichiara, insieme,
+come si ricorre su di lui e come si dimostra su di lui. Al capitolo 7 mettevamo i cartigli per sapere a
+quale procedura mandare un dato. Erano già questo: l'elenco dei casi a cui chiunque deve rispondere.
+
+Ed è il percorso del libro, guardato dalla fine. Al primo capitolo valutare era sostituire. Al sesto il
+programma è diventato un dato, e al decimo qualcuno lo ha letto e lo ha eseguito. Al quattordicesimo
+qualcuno lo ha letto e lo ha giudicato. Qui sostituire, calcolare e giudicare sono lo stesso gesto: il
+giudice calcola dentro i tipi, anche dove non conosce i valori, e accetta come dimostrazione un programma
+che scende nella struttura di un dato.
+
+* Altrove
+
+*L'aritmetica.* Che un numero sia zero o il successore di un altro, e che l'induzione sia il modo di
+ragionare su tutti, lo scrisse Giuseppe Peano nel 1889, in un libretto in latino di poche pagine. Che
+dichiarare i casi di un tipo dia insieme la ricorsione e l'induzione è l'idea di Per Martin-Löf, negli anni
+Settanta, e la teoria dei tipi che porta il suo nome è quella di questi ultimi capitoli.
+
+*Gli assistenti alla dimostrazione.* Rocq, che per trent'anni si è chiamato Coq, Lean, Agda, Idris: sono
+linguaggi fatti così, e più grandi. In Lean si sta riscrivendo una parte larga della matematica che si
+insegna all'università, un teorema alla volta, ciascuno controllato da un giudice. Con Rocq è stato
+scritto e dimostrato corretto un compilatore del C. Quando si dice che un programma è stato /verificato/,
+di solito vuol dire questo. E non è un caso che quasi tutti si usino da Emacs: Proof General, per Rocq,
+è un pacchetto di Emacs da trent'anni, e la modalità di Agda è scritta in Emacs Lisp. Si scrive una
+dimostrazione con un buco, e l'editore chiede al giudice che cosa manca lì.
+
+*Le prove a campione.* Nei linguaggi di tutti i giorni la cosa più vicina sono le prove per proprietà: si
+dichiara che sommare zero non cambia un numero, e una libreria lo controlla su qualche centinaio di numeri
+presi a caso. Trova molti errori e costa poco. Ma è Cennino che va a interrogare cento pittori: della fila
+intera non sa niente.
+
+*I tipi di tutti i giorni.* Senza arrivare fin qui, molto di questo è già passato nei linguaggi comuni.
+L'obbligo di rispondere a ogni caso è in Rust, in Swift, in Kotlin. I tipi che dicono «un valore oppure
+niente» hanno tolto di mezzo una famiglia intera di errori. Ciascuno di questi è un pezzo dei capitoli dal
+14 in poi, preso da solo.
+
+* Alla prova
+
+1. Si chieda a =norm= quanto fa =(plus (plus n zero) zero)=, e si dimostri che è uguale a =n=. Basta la
+   dimostrazione che c'è già?
+
+2. Si aggiunga a =norm= il doppio, =(double a)=: il doppio di zero è zero, il doppio del successore di /k/
+   è il successore del successore del doppio di /k/. Si dimostri che il doppio di /n/ è /n/ più /n/.
+   Servirà una proposizione già dimostrata in questo capitolo, e un modo di usarla: lo si veda
+   all'esercizio 4.
+
+3. L'associatività: =(plus (plus a b) c)= è uguale a =(plus a (plus b c))=. Su quale delle tre incognite
+   si ragiona? La si trovi prima di provare. Poi la si scriva in un file =.bot= e la si dia a bottega.
+
+4. Al giudice mancano tre mosse: =(sym p)=, che gira un'uguaglianza; =(trans p q)=, che ne mette in fila
+   due; e un modo di usare una proposizione già dimostrata mettendo delle espressioni al posto delle sue
+   incognite. Le si aggiunga. =trans= obbliga a una scelta: da dove viene l'espressione di mezzo? (Bottega
+   ha =sym= e =trans= nella sua libreria: si guardi come risolve la scelta.)
+
+5. Più difficile: con le mosse dell'esercizio 4, si dimostri che la somma è commutativa. Servono tutte e
+   due le proposizioni di questo capitolo, ed è il motivo per cui le abbiamo dimostrate.
+
+6. =prove= non controlla che il nome scelto per /k/ sia nuovo, né che /n/ non compaia in un'ipotesi già
+   presa, come può accadere con un'induzione dentro un'altra. Si dica perché le due cose contano, e le si
+   controlli. (È il problema delle macro del capitolo 12, visto da un altro lato.)
+
+7. Si dichiarino le liste allo stesso modo dei numeri, vuota oppure un elemento davanti a una lista, e si
+   scriva =append= dentro =norm=. Che forma ha l'induzione su una lista? Si dimostri che accodare la lista
+   vuota non cambia niente: è =plus-zero=, con un altro nome.
+
+8. Si scriva =proof-for= usando la =repeat-from= del capitolo 16. Poi la si scriva usando
+   =garzone-induzione-ind-Nat=, e si confrontino le tre.
+
+L'eliminatore dei naturali e il nome «motivo» vengono da /The Little Typer/, di Friedman e Christiansen. Le
+due uguaglianze sono di Martin-Löf.
+
+* Congedo
+:PROPERTIES:
+:UNNUMBERED: t
+:END:
+
+Il libro finisce davanti a una porta. Bottega è un linguaggio totale con tipi dipendenti, scritto in
+Emacs Lisp: un file =.bot= viene giudicato quando lo si carica, con le regole di questi ultimi capitoli, e
+ciò che supera il giudizio diventa Emacs Lisp come quello che si scrive a mano. Ha un libro suo, nove
+capitoli che sono nove programmi, nella cartella =book= del [[https://github.com/avit-io/bottega][repository]].
+Comincia da dove qui si è arrivati: che cosa vuol dire un tipo, come si usa un valore, la ricorsione e la
+totalità, i tipi che dipendono da valori, l'uguaglianza, l'esistenza, l'oppure e il nulla, le prove come
+programmi. E ha un modo di Emacs, =bottega-mode=, che giudica il file mentre lo si scrive e mostra gli
+errori alla loro riga.
+
+Chi lo apre troverà cose che qui non ci sono, e una in particolare: i nostri giudici stanno in una pagina
+perché ne lasciano fuori molto. Il nostro =norm= conosce una procedura sola, il nostro =prove= un tipo
+solo. Un giudice vero deve calcolare con le incognite dentro qualunque programma, comprese le procedure, e
+confrontare tipi che contengono altri tipi. Non è un'altra idea. È questa, portata fino in fondo, ed è un
+buon lavoro per chi ha finito un apprendistato.
+
+Il garzoncello di Cennino, dopo gli anni passati a macinare, non riceveva un diploma. Un giorno gli davano
+una parete. Chi è arrivato qui ha macinato le espressioni e gli ambienti, ha costruito una macchina, l'ha
+aperta, le ha messo davanti un giudice e ha visto il giudice ragionare. Sa di che cosa sono fatti i
+colori. E l'editore in cui ha fatto tutto questo è fatto della stessa materia: una macchina che valuta
+espressioni, che si può aprire, e a cui si può cambiare qualunque pezzo mentre gira.
+
+← [[file:README.org][Indice]]

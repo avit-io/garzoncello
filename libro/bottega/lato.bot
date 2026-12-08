@@ -1,0 +1,6 @@
+;;; lato.bot --- Il capitolo 19: l'induzione sull'argomento sbagliato  -*- mode: bottega -*-
+(claim +-add1 (Π ((n Nat) (m Nat)) (≡ (+ n (add1 m)) (add1 (+ n m)))))
+(define (+-add1 n m)
+  (match m
+    (zero     refl)
+    ((add1 k) (cong add1 (+-add1 n k)))))
