@@ -1,0 +1,32 @@
+# The same check as `nix flake check`, with Guix: every example of the book is evaluated and
+# the site is built, at the revision channels.scm names.
+name: guix
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      # Ubuntu's Guix (1.4) is only the bootstrap for `guix time-machine`.
+      - name: install Guix
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq guix
+          for key in ci.guix.gnu.org bordeaux.guix.gnu.org; do
+            sudo guix archive --authorize < /usr/share/guix/$key.pub
+          done
+
+      - name: build
+        run: guix time-machine -C channels.scm -- build -f guix.scm
+
+      - name: shell
+        run: guix time-machine -C channels.scm -- shell -D -f guix.scm -- sh -c 'emacs --version | head -1; racket --version'
