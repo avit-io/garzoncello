@@ -2,8 +2,9 @@
   description = "Garzoncello: SICP per gradi, in Emacs Lisp con Racket accanto, verso bottega";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-  # Di bottega serve solo Ocra, i colori e i caratteri del sito: lisp/bottega-ocra.el.
-  inputs.bottega = { url = "github:avit-io/bottega"; inputs.nixpkgs.follows = "nixpkgs"; };
+  # Di bottega servono i sorgenti: lisp/bottega-ocra.el per i colori del sito, e il linguaggio,
+  # che gli ultimi capitoli del libro usano davvero. Non serve il suo flake.
+  inputs.bottega = { url = "github:avit-io/bottega"; flake = false; };
 
   outputs = { self, nixpkgs, bottega, ... }:
     let
@@ -24,7 +25,7 @@
       # e nessun nome definito dal libro è già di Emacs. Una risposta che non torna ferma il check,
       # e dice dove: il libro non può allontanarsi dal codice.
       libro = pkgs.runCommand "garzoncello-libro" { nativeBuildInputs = tools; } ''
-        export HOME=$TMPDIR
+        export HOME=$TMPDIR BOTTEGA=${bottega}
         cp -r ${source} src && chmod -R u+w src && cd src
         emacs --batch -Q -l tools/libro.el -f garzoncello-libro-check
         touch $out

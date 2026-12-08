@@ -39,6 +39,21 @@
 (defvar garzoncello-racket (or (getenv "RACKET") "racket")
   "The Racket that evaluates the Racket blocks.")
 
+;; The last chapters use bottega itself: a language written in Emacs Lisp, whose modules (.bot
+;; files in libro/bottega/) the examples check with `bottega-load'.  Its sources are found in
+;; $BOTTEGA, or beside this repository; its cache goes in a fresh directory, so that every
+;; evaluation of the book checks the modules again.
+(defvar garzoncello-bottega-dir
+  (file-name-as-directory
+   (or (getenv "BOTTEGA") (expand-file-name "../../bottega/" garzoncello-libro-dir)))
+  "Where bottega's sources are.")
+
+(when (file-directory-p (expand-file-name "lisp" garzoncello-bottega-dir))
+  (add-to-list 'load-path (expand-file-name "lisp" garzoncello-bottega-dir)))
+
+(with-eval-after-load 'bottega
+  (setq bottega-cache-directory (make-temp-file "garzoncello-bottega" t)))
+
 ;;;; Emacs Lisp, as at the prompt
 
 ;; A block of Emacs Lisp is written as #+begin_src elisp, and evaluated as ielm would: every form in

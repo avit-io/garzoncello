@@ -1,0 +1,480 @@
+#+title: 14. I tipi come giudizi
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Nel 1485 il priore dello Spedale degli Innocenti, a Firenze, commissionò a Domenico Ghirlandaio una
+tavola con l'Adorazione dei Magi. Il contratto esiste ancora. Dice che cosa sarà dipinto, entro quando,
+per quanti fiorini. E dice che l'azzurro dovrà essere oltremare, del valore di circa quattro fiorini
+l'oncia.
+
+Quella clausola non è pedanteria. L'oltremare si faceva con il lapislazzuli e costava più dell'oro;
+l'azzurro della Magna gli somigliava, costava una frazione, e con gli anni diventava verde. A tavola
+finita nessuno avrebbe più potuto distinguerli. Così la cosa si decideva prima, sulla carta, quando
+rimediare non costava niente.
+
+Al capitolo 7 abbiamo imparato a leggere il cartiglio sul barattolo nel momento in cui lo si apre. In
+questo capitolo impariamo a scrivere il contratto: a dire di un programma, prima che parta, che cosa
+consegnerà. Emacs Lisp, come Racket, i contratti non li legge. Ma un controllore che li legge si scrive
+in Emacs Lisp come qualunque altro programma, e bottega, dove il libro arriva, è esattamente questo.
+
+* L'errore che aspetta
+
+Emacs Lisp legge le etichette mentre gira, e soltanto dove passa.
+
+#+begin_src elisp
+(defun risky (x)
+  (if (> x 0)
+      x
+    (+ x "uno")))
+(risky 5)
+(risky 12)
+#+end_src
+
+#+RESULTS:
+: risky
+: 5
+: 12
+
+In questa procedura c'è un errore, e si vede a occhio: un numero sommato a un testo. Emacs l'ha
+accettata, e la esegue senza un lamento finché le si danno numeri positivi. (Nemmeno il suo
+compilatore protesterebbe: delle specie non sa niente.) L'errore aspetta nel ramo che nessuno ha
+ancora preso.
+
+#+begin_src elisp
+(risky -1)
+#+end_src
+
+#+RESULTS:
+: *** Eval error ***  Wrong type argument: number-or-marker-p, "uno"
+
+I predicati del capitolo 7, =numberp=, =stringp=, rispondono sì o no a proposito di un /valore/, e un
+valore c'è soltanto dopo che qualcosa è stato eseguito. Per sapere prima, serve una domanda di un altro
+genere: una che si fa a un'/espressione/.
+
+* Un'affermazione su un testo
+
+Di =(+ 1 2)= si può dire «vale 3», e per dirlo bisogna calcolare. Ma si può dire anche una cosa più
+debole: «quando avrà un valore, sarà un numero». Per questa non serve calcolare: basta sapere che =+=
+prende due numeri e ne dà uno, e che 1 e 2 sono numeri.
+
+Un'affermazione così ha tre parti, e chi studia i linguaggi la scrive in una riga:
+
+#+begin_example
+  Γ ⊢ e : T
+#+end_example
+
+Si legge: «nel contesto Γ, l'espressione /e/ ha tipo /T/». Si chiama /giudizio/. L'espressione è un
+pezzo di testo. Il tipo è ciò che se ne afferma. Il contesto, la gamma maiuscola, dice che cosa si sa
+dei nomi che l'espressione usa: senza sapere che cos'è =x=, di =(+ x 1)= non si può dire niente.
+
+Il contesto lo conosciamo già. È l'ambiente del capitolo 8, con una sola differenza: accanto a ogni
+nome non c'è il suo valore, c'è il suo tipo. E allora viene un sospetto. Se un giudizio è fatto di
+un'espressione e di qualcosa che somiglia a un ambiente, forse chi lo stabilisce somiglia a =m-eval=.
+
+* Un valutatore che non calcola
+
+I tipi saranno dati, come tutto: tre simboli, =Num=, =Str= e =Bool=, e per le procedure una lista con il
+cartiglio, =(-> (Num Num) Bool)=: «prende due numeri, dà un sì o un no».
+
+#+begin_src elisp
+(defun arrow-parameters (type) (cadr type))
+(defun arrow-result (type) (caddr type))
+#+end_src
+
+#+RESULTS:
+: arrow-parameters
+: arrow-result
+
+Scriviamo due procedure, perché di giudizi ne servono due. =infer= riceve un'espressione e /trova/ il
+suo tipo. =check= riceve un'espressione e un tipo, e /controlla/ che l'espressione lo abbia. Si chiamano
+a vicenda, come eval e apply. (Il nome più naturale per la prima sarebbe =type-of=, ma in Emacs è già
+la procedura che legge il cartiglio di un valore, al capitolo 7: la parentela è stretta, e il nome non
+si presta.)
+
+#+begin_src elisp
+(defun infer (expr ctx)
+  (cond ((numberp expr) 'Num)
+        ((stringp expr) 'Str)
+        ((memq expr '(t nil)) 'Bool)
+        ((symbolp expr) (lookup expr ctx))
+        ((tagged-p expr 'if)
+         (check (cadr expr) 'Bool ctx)
+         (check (cadddr expr)
+                (infer (caddr expr) ctx)
+                ctx))
+        ((tagged-p expr 'lambda)
+         (error "Una lambda di cui nessuno ha detto il tipo: %S" expr))
+        ((consp expr)
+         (let ((type (infer (car expr) ctx)))
+           (if (tagged-p type '->)
+               (check-all (cdr expr)
+                          (arrow-parameters type)
+                          (arrow-result type)
+                          ctx)
+             (error "%S non è una procedura, ha tipo %S" (car expr) type))))
+        (t (error "Non so giudicare: %S" expr))))
+(defun check-all (exprs types result ctx)
+  (cond ((and (null exprs) (null types)) result)
+        ((or (null exprs) (null types))
+         (error "Il numero degli argomenti non torna"))
+        (t
+         (check (car exprs) (car types) ctx)
+         (check-all (cdr exprs) (cdr types) result ctx))))
+#+end_src
+
+#+RESULTS:
+: infer
+: check-all
+
+Si legga accanto alla pagina del capitolo 10. I primi rami sono gli stessi: una costante ha il suo tipo
+scritto in faccia, e un nome ha il tipo che dice il contesto. =lookup= è proprio quella di allora, non
+una copia.
+
+Poi le differenze, che sono il capitolo.
+
+*=if=.* =m-eval= valutava la domanda e poi /uno/ dei due rami. Qui la domanda deve avere tipo =Bool=, e
+poi si guardano /tutti e due/ i rami: si trova il tipo del primo, e si controlla che il secondo abbia
+lo stesso. Non sapendo quale ramo verrà preso, il solo modo di dire qualcosa dell'intero =if= è che i
+due siano d'accordo.
+
+*Le combinazioni.* =m-eval= valutava l'operatore e gli argomenti e passava tutto ad apply, che apriva un
+registro ed entrava nel corpo della procedura. Qui si trova il tipo dell'operatore, che deve essere una
+freccia; si controlla ogni argomento contro il parametro che gli spetta; e il tipo dell'intera
+combinazione è il risultato della freccia. Nel corpo della procedura /non si entra/. Della procedura
+basta il contratto.
+
+*=lambda=.* =infer= davanti a una =lambda= si rifiuta. Per dire che tipo ha =(lambda (x) x)= bisognerebbe
+sapere che cos'è =x=, e nel testo non c'è scritto. Ma se qualcuno il tipo lo ha già detto, controllare è
+facile. È il mestiere dell'altra procedura.
+
+#+begin_src elisp
+(defun check (expr type ctx)
+  (cond ((tagged-p expr 'lambda)
+         (if (and (tagged-p type '->)
+                  (= (length (cadr expr))
+                     (length (arrow-parameters type))))
+             (check (caddr expr)
+                    (arrow-result type)
+                    (extend-env (cadr expr)
+                                (arrow-parameters type)
+                                ctx))
+           (error "Questa lambda non ha il tipo %S" type))
+         type)
+        ((tagged-p expr 'if)
+         (check (cadr expr) 'Bool ctx)
+         (check (caddr expr) type ctx)
+         (check (cadddr expr) type ctx))
+        ((equal (infer expr ctx) type) type)
+        (t
+         (error "Atteso %S, trovato %S, in %S" type (infer expr ctx) expr))))
+#+end_src
+
+#+RESULTS:
+: check
+
+Una =lambda= ha un tipo a freccia se, messi nel contesto i parametri con i tipi che la freccia
+dichiara, il corpo ha il tipo del risultato. È la regola di apply del capitolo 8, aprire un registro e
+valutare lì il corpo, con i tipi al posto dei valori; e =extend-env= è ancora quella. Un =if= ha un tipo
+se lo hanno tutti e due i rami: sapendo che cosa ci si aspetta, lo si chiede a ciascuno, e un errore
+indica il ramo che non lo mantiene. Per ogni altra espressione controllare vuol dire trovare il tipo e
+confrontarlo con quello atteso. I tipi sono liste e simboli: per confrontarli basta =equal=.
+
+Manca il contesto di partenza, con i contratti delle primitive.
+
+#+begin_src elisp
+(defvar t-ctx
+  (extend-env '(+ - * / = < >)
+              (list '(-> (Num Num) Num) '(-> (Num Num) Num)
+                    '(-> (Num Num) Num) '(-> (Num Num) Num)
+                    '(-> (Num Num) Bool) '(-> (Num Num) Bool)
+                    '(-> (Num Num) Bool))
+              nil))
+(infer '(+ 1 2) t-ctx)
+(infer '(< (* 2 3) (+ 1 2)) t-ctx)
+(infer '(+ 1 "due") t-ctx)
+#+end_src
+
+#+RESULTS:
+: t-ctx
+: Num
+: Bool
+: *** Eval error ***  Atteso Num, trovato Str, in "due"
+
+Nessuna somma è stata fatta. E ora il corpo di =risky=, con un numero al posto di =x=: per la macchina
+del capitolo 10 è un programma che va benissimo.
+
+#+begin_src elisp
+(m-eval '(if (> 5 0) 5 (+ 5 "uno")) the-env)
+(infer '(if (> 5 0) 5 (+ 5 "uno")) t-ctx)
+#+end_src
+
+#+RESULTS:
+: 5
+: *** Eval error ***  Atteso Num, trovato Str, in "uno"
+
+Il controllore ha trovato l'errore nel ramo che la macchina non ha preso, perché lui i rami li guarda
+tutti. È il «prima» del capitolo 11: come =analyze=, visita l'intero testo una volta, e non esegue
+niente.
+
+* Dichiarare, e poi definire
+
+Per dare un nome a una procedura bisogna dirne il tipo. E c'è una ragione in più per dirlo /prima/ di
+definirla: il corpo del fattoriale nomina il fattoriale. Per controllarlo bisogna già sapere che tipo
+ha.
+
+Aggiungiamo al linguaggio una forma, =claim=, che dichiara il tipo di un nome. Poi =define= controlla che
+l'espressione mantenga la dichiarazione.
+
+#+begin_src elisp
+(defun judge (form)
+  (cond ((tagged-p form 'claim)
+         (define-variable (cadr form) (caddr form) t-ctx))
+        ((tagged-p form 'define)
+         (check (caddr form)
+                (lookup (cadr form) t-ctx)
+                t-ctx))
+        (t (infer form t-ctx))))
+(judge '(claim factorial (-> (Num) Num)))
+(judge '(define factorial
+          (lambda (n)
+            (if (= n 1)
+                1
+                (* n (factorial (- n 1)))))))
+(judge '(factorial 20))
+(judge '(factorial "venti"))
+(judge '(+ 1 (factorial 5 6)))
+#+end_src
+
+#+RESULTS:
+: judge
+: factorial
+: (-> (Num) Num)
+: Num
+: *** Eval error ***  Atteso Num, trovato Str, in "venti"
+: *** Eval error ***  Il numero degli argomenti non torna
+
+Si guardi la =lambda=: è scritta come al capitolo 10, senza un tipo accanto al parametro. Non serve,
+perché arriva dalla dichiarazione. =check= ha ricevuto =(-> (Num) Num)=, ha messo =n= nel contesto come
+numero, e ha controllato il corpo. E per giudicare =(factorial 20)= non ha calcolato nessun fattoriale:
+ha letto la freccia.
+
+Una definizione che non mantiene la dichiarazione è rifiutata, e nel contesto non entra niente di
+sbagliato.
+
+#+begin_src elisp
+(judge '(claim broken (-> (Num) Num)))
+(judge '(define broken
+          (lambda (n)
+            (if (= n 1) "uno" n))))
+#+end_src
+
+#+RESULTS:
+: broken
+: *** Eval error ***  Atteso Num, trovato Str, in "uno"
+
+Le procedure che ricevono procedure non chiedono niente di nuovo. Un parametro può avere un tipo a
+freccia, e una =lambda= passata come argomento viene controllata contro quel parametro: è =check-all=
+che chiama =check=.
+
+#+begin_src elisp
+(judge '(claim twice (-> ((-> (Num) Num) Num) Num)))
+(judge '(define twice
+          (lambda (f x) (f (f x)))))
+(judge '(twice (lambda (x) (* x x)) 3))
+(judge '(twice (lambda (x) (< x 3)) 3))
+#+end_src
+
+#+RESULTS:
+: twice
+: (-> ((-> (Num) Num) Num) Num)
+: Num
+: *** Eval error ***  Atteso Num, trovato Bool, in (< x 3)
+
+(La procedura =twice= chiama il suo parametro =f= senza =funcall=: il linguaggio che giudichiamo è quello
+della nostra macchina, che ha un registro solo.)
+
+I due giudizi si dividono il lavoro così. Dove il tipo sta scritto, in un nome, in una costante, nel
+risultato di una freccia, lo si /trova/. Dove non sta scritto ma qualcuno lo aspetta, lo si
+/controlla/. Le dichiarazioni servono solo sui nomi, dove chi legge le vorrebbe comunque. Bottega
+funziona in questo modo, e la coppia =claim= e =define= è la sua.
+
+* Le regole, come si scrivono
+
+Ogni ramo di =infer= è una regola, e chi studia i linguaggi le scrive una sotto l'altra con una riga in
+mezzo. Sopra la riga sta ciò che bisogna avere già stabilito; sotto, ciò che se ne conclude.
+
+#+begin_example
+  Γ ⊢ f : A → B      Γ ⊢ a : A
+  ─────────────────────────────
+         Γ ⊢ (f a) : B
+#+end_example
+
+«Se /f/ ha tipo da /A/ a /B/, e /a/ ha tipo /A/, allora /(f a)/ ha tipo /B/.» È il ramo delle
+combinazioni. E questa è la =lambda=:
+
+#+begin_example
+     Γ, x : A ⊢ body : B
+  ──────────────────────────
+  Γ ⊢ (lambda (x) body) : A → B
+#+end_example
+
+«Se, aggiunto al contesto che /x/ ha tipo /A/, il corpo ha tipo /B/…» La virgola è =extend-env=.
+
+Scritte così, le regole somigliano a quelle di una logica, con premesse e conclusione. Non è una
+somiglianza di facciata. Stabilire un giudizio vuol dire costruire un albero di regole che finisce nelle
+costanti e nei nomi, e quell'albero è una /dimostrazione/ del giudizio. Il nostro controllore la
+percorre senza conservarla: ogni chiamata ricorsiva è un ramo. Per questo il capitolo parla di giudizi
+e non di etichette. Un'etichetta si legge. Un giudizio si dimostra, e dopo vale per ogni esecuzione che
+verrà.
+
+* Che cosa promette, e che cosa rifiuta
+
+Un sistema di tipi vale per ciò che promette. Il nostro promette questo: un programma che passa il
+controllo, eseguito, non arriverà mai a sommare un numero con un testo, né ad applicare qualcosa che non
+è una procedura, né a darle il numero sbagliato di argomenti. Robin Milner lo disse nel 1978 in una
+frase rimasta: i programmi ben tipati non possono andare storti. Per una macchina vera è un teorema, e
+si dimostra sulle regole, una alla volta.
+
+La promessa ha un prezzo, e conviene vederlo subito.
+
+#+begin_src elisp
+(m-eval '(if (< 1 2) 1 "uno") the-env)
+(judge '(if (< 1 2) 1 "uno"))
+#+end_src
+
+#+RESULTS:
+: 1
+: *** Eval error ***  Atteso Num, trovato Str, in "uno"
+
+Questo programma non va storto: risponde 1, sempre. Il controllore lo rifiuta lo stesso, perché non
+calcola la domanda e quindi non sa che il secondo ramo è morto. Per non accettare mai un programma
+sbagliato ne rifiuta alcuni giusti. Ogni sistema di tipi fa questo scambio, e buona parte della ricerca
+sui tipi serve a rifiutarne di meno.
+
+E poi c'è ciò che la promessa non copre.
+
+#+begin_src elisp
+(judge '(/ 1 0))
+(judge '(claim forever (-> (Num) Num)))
+(judge '(define forever
+          (lambda (n) (forever n))))
+(judge '(forever 1))
+#+end_src
+
+#+RESULTS:
+: Num
+: forever
+: (-> (Num) Num)
+: Num
+
+Una divisione per zero ha tipo =Num=. E così =(forever 1)=, che non restituirà mai niente. Il
+controllore non si è sbagliato: bisogna leggere bene che cosa afferma. «/e/ ha tipo =Num=» vuol dire
+«/se/ /e/ arriva a un valore, quel valore è un numero». Che ci arrivi, non lo dice.
+
+Sono due buchi diversi, e ciascuno ha il suo capitolo. Il primo si chiude con tipi che dicono di più:
+non «un numero», ma «un numero diverso da zero». Per farlo un tipo deve poter parlare di un valore, ed
+è il capitolo 15. Il secondo si chiude togliendo al linguaggio la possibilità di scrivere =forever=, ed
+è il 16.
+
+* In controluce: la stessa pagina, con altri valori
+
+=infer= è =m-eval= con i tipi al posto dei valori. Messe accanto:
+
+|                      | =m-eval=                   | =infer= e =check=                         |
+|----------------------+----------------------------+-------------------------------------------|
+| restituisce          | un valore                  | un tipo                                   |
+| dei nomi sa          | il valore, dall'ambiente   | il tipo, dal contesto                     |
+| di un =if= guarda    | la domanda, poi un ramo    | la domanda, e tutti e due i rami          |
+| di una procedura usa | il corpo, a ogni chiamata  | il contratto; il corpo una volta sola     |
+| può non finire       | sì                         | no                                        |
+| quando lavora        | mentre il programma gira   | prima                                     |
+
+L'ultima colonna ha una riga che merita una sosta. Il controllore finisce sempre, anche su =forever=,
+perché non segue le chiamate: scende nel testo, e il testo è finito. È una ricorsione sulla /struttura/
+dell'espressione, in cui ogni chiamata riceve un pezzo più piccolo di quello di prima. Al capitolo 2 si
+era detto che una definizione ricorsiva non è un circolo vizioso se ogni volta chiede qualcosa di più
+piccolo. Qui «più piccolo» si vede a occhio, senza conoscere i numeri in gioco. Ce ne ricorderemo.
+
+E c'è un debito del capitolo 11 che si salda. Là =analyze= separava il capire dal calcolare, e si era
+detto che il «prima» è il momento in cui un programma si può rifiutare. Un linguaggio tipato è questo:
+una macchina che davanti a eval ha messo =judge=, e non esegue ciò che =judge= non ha accettato.
+
+* Altrove
+
+*Dichiarare tutto, o niente.* *Go* chiede il tipo di ogni parametro e di ogni risultato, scritto
+accanto. *Haskell* non chiede niente: ricava i tipi dall'uso, con il procedimento di Milner di cui si è
+detto al capitolo 12, e una =lambda= senza dichiarazione non lo ferma. Le dichiarazioni si scrivono lo
+stesso, sopra ogni definizione, perché servono a chi legge:
+
+#+begin_example
+factorial :: Integer -> Integer
+factorial n = if n == 1 then 1 else n * factorial (n - 1)
+#+end_example
+
+È il nostro =claim=, con un'altra grafia.
+
+*Tipi aggiunti dopo.* *Python* e *JavaScript* sono nati senza, e i tipi sono arrivati da fuori: le
+annotazioni di Python, che un programma a parte controlla e l'interprete ignora, e TypeScript, che è
+JavaScript con i tipi e viene tradotto in JavaScript togliendoli. Tutti e due hanno un tipo che vuol
+dire «qualunque cosa», per poter tipare un pezzo di programma alla volta. È comodo, e buca la promessa:
+dove passa quel tipo, il controllore tace. I progettisti di TypeScript lo dichiarano: la promessa di
+Milner non è fra i loro obiettivi.
+
+*I due Lisp.* *Racket* ha un dialetto tipato, e lo si sceglie con la prima riga del file:
+
+#+begin_src racket :eval no
+#lang typed/racket
+(: factorial (-> Integer Integer))
+(define (factorial n)
+  (if (= n 1) 1 (* n (factorial (- n 1)))))
+#+end_src
+
+*Emacs Lisp* non ne ha uno. Ha però ciò che serve per costruirne: liste per i programmi, liste per i
+tipi, e un registro per i contesti. È ciò che hanno fatto i controllori che esistono, scritti come
+librerie, ed è ciò che fa bottega con il suo linguaggio: un controllore in Emacs Lisp che legge i file
+=.bot= con il =read= di Emacs e li giudica, e che dentro l'editor mostra gli errori al loro posto mentre
+si scrive.
+
+*Il tipo che mente.* In Java, e in molti linguaggi venuti dopo, un nome dichiarato come testo può
+contenere un testo oppure =null=, cioè niente; e usare quel niente come un testo ferma il programma
+mentre gira. Il tipo dice una cosa e ne ammette un'altra. Tony Hoare, che introdusse il riferimento
+nullo nel 1965, lo chiamò molti anni dopo il suo errore da un miliardo di dollari. È un buco dello
+stesso genere della nostra divisione per zero, e si chiude allo stesso modo: con un tipo che dica la
+verità. (Emacs Lisp, con il suo =nil= che è falso, lista vuota e «niente» insieme, ne sa qualcosa.)
+
+* Alla prova
+
+1. Si aggiungano al contesto due primitive sui testi, una che ne unisce due e una che ne dà la
+   lunghezza, e si giudichi un'espressione che le usa insieme.
+
+2. Si aggiunga =let= a =infer=. Serve dichiarare il tipo dei nomi che introduce? Si confronti con la
+   =let-to-application= del capitolo 10: giudicare la forma tradotta funzionerebbe?
+
+3. I messaggi d'errore di =check= dicono che cosa non torna, ma non dove. Si faccia in modo che un errore
+   dentro una definizione dica il nome che si stava definendo.
+
+4. Si aggiunga il tipo delle coppie, =(Pair Num Str)=, con =cons=, =car= e =cdr=. Queste tre non possono
+   stare nel contesto con una freccia sola: perché? Le si tratti come forme a parte.
+
+5. Con le coppie dell'esercizio precedente, che tipo ha una lista? Si provi con =(List Num)=, e si dica
+   che tipo deve avere la lista vuota. È il punto in cui =check= lavora meglio di =infer=. (E in Emacs
+   Lisp la lista vuota è anche il falso: che tipo ha =nil=, ora?)
+
+6. Si scriva =run=, che riceve una lista di forme, le giudica tutte, e soltanto se nessuna è rifiutata
+   le esegue con =m-eval=. Che cosa deve fare di una forma =claim= quando esegue?
+
+7. Si trovi un programma, diverso da quello del testo, che la macchina esegue senza errori e il
+   controllore rifiuta. Poi si provi a immaginare una regola in più che lo accetterebbe, e un programma
+   sbagliato che quella regola lascerebbe passare.
+
+8. Più difficile: si faccia in modo che =infer= accetti una =lambda= di un solo parametro quando sta al
+   posto dell'operatore, come in =((lambda (x) (* x x)) 3)=. Da dove può venire il tipo di =x=?
+
+9. Si rilegga la regola di =if= pensando a =forever=. Il controllore accetta
+   =(if (< 1 2) 1 (forever 1))=. Dovrebbe? Si dica quale delle due promesse del capitolo è in gioco.
+
+La divisione fra trovare un tipo e controllarlo si chiama, fuori da qui, tipaggio bidirezionale; la
+coppia =claim= e =define= viene da /The Little Typer/, di Daniel Friedman e David Christiansen, che è il
+libro da leggere dopo questo.
+
+→ [[file:15-proposizioni.org][15. Proposizioni come tipi]]
