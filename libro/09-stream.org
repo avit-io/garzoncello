@@ -667,7 +667,4 @@ Per tutto questo tempo le due regole, eval e apply, sono rimaste sullo sfondo, n
 capitolo come si nomina un parente lontano. Le abbiamo eseguite con la matita, viste in faccia al
 prompt, imitate in sette righe. È ora di scriverle.
 
-/I capitoli dal 10 in poi, la macchina, i tipi e bottega, sono ancora nell'edizione in Racket, sul
-ramo principale; questa edizione li raggiungerà./
-
-← [[file:README.org][Torna all'indice]]
+→ [[file:10-eval-apply.org][10. Eval e apply]]

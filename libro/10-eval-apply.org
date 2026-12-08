@@ -1,0 +1,722 @@
+#+title: 10. Eval e apply
+#+property: header-args:elisp :results verbatim :exports both
+#+property: header-args:racket :results verbatim :exports both
+
+Nelle arti di una volta, il garzone non diventava maestro per anzianità. Doveva presentare ai consoli
+della corporazione un lavoro fatto tutto da sé, dalla materia grezza all'ultima finitura, senza che
+nessuno ci mettesse le mani. Lo si chiamava capo d'opera, o capolavoro, e la parola allora non voleva
+dire «opera sublime». Voleva dire: la prova che di questo mestiere conosci ogni passaggio.
+
+Questo capitolo è il capolavoro del garzoncello. Scriveremo un valutatore: un programma che riceve un
+programma e lo esegue. Non sarà grande, starà in una pagina. Ma sarà intero, e ogni sua riga sarà una
+cosa che abbiamo già incontrato. Lo costruiremo un pezzo alla volta, e a ogni passo lo faremo girare.
+
+E lo scriveremo in Emacs Lisp, ma il linguaggio che valuterà non sarà Emacs Lisp: sarà un piccolo
+Scheme, con un registro solo per i nomi. Costruire dentro un Lisp-2 la macchina di un Lisp-1 è il modo
+più diretto di vedere che la differenza del capitolo 1 sta tutta in una riga.
+
+* I pezzi sul banco
+
+Prima di cominciare, guardiamo che cosa abbiamo già.
+
+- Un programma è una lista, e l'apostrofo ce lo consegna fermo (capitolo 6).
+- Una procedura che lavora sulle espressioni è un =cond= che chiede di che specie sono e richiama sé
+  stessa sulle parti: =g-calc= (capitolo 6).
+- La specie di una lista si legge dal simbolo in testa (capitolo 7).
+- I nomi stanno in registri concatenati, e =lookup= li sa cercare (capitolo 8).
+- Valutare tutte le parti è un =mapcar=; e Emacs ha un =apply= che applica una sua procedura a una
+  lista di argomenti (capitolo 5).
+
+Le nostre due procedure le chiameremo =m-eval= e =m-apply=, con una emme davanti, per due ragioni. Non
+vogliamo calpestare quelle di Emacs, che ci servono, e che l'editor usa mentre scriviamo. E conviene
+avere sempre chiaro di quale macchina si parla: quella che gira, o quella che stiamo costruendo
+dentro.
+
+* Primo passo: valori e nomi
+
+Il valutatore più piccolo che abbia senso conosce due specie di espressioni: quelle che valgono sé
+stesse, e i nomi.
+
+#+begin_src elisp
+(defun self-evaluating-p (expr)
+  (or (numberp expr) (stringp expr) (eq expr t) (eq expr nil)))
+(defun m-eval (expr env)
+  (cond ((self-evaluating-p expr) expr)
+        ((symbolp expr) (lookup expr env))
+        (t (error "Non so valutare: %S" expr))))
+#+end_src
+
+#+RESULTS:
+: self-evaluating-p
+: m-eval
+
+Il vero e il falso valgono sé stessi, e vanno nominati prima dei simboli: in Emacs Lisp =t= e =nil=
+sono simboli anche loro, e il ramo dei nomi li cercherebbe nel registro.
+
+Due argomenti, come annunciato al capitolo 8: un'espressione e un ambiente. Proviamolo con
+l'ambiente di allora, i due registri con =x=, =amount= e =rate=.
+
+#+begin_src elisp
+(m-eval 42 sample-env)
+(m-eval "buongiorno" sample-env)
+(m-eval 'rate sample-env)
+(m-eval 'x sample-env)
+#+end_src
+
+#+RESULTS:
+: 42
+: "buongiorno"
+: 10
+: 99
+
+È il primo paragrafo del primo capitolo, più il terzo: i valori, e i nomi. Si noti l'apostrofo in
+='rate=. Senza, Emacs valuterebbe =rate= per conto suo, e non lo troverebbe. Con l'apostrofo alla
+nostra macchina arriva il simbolo, ed è lei a cercarlo.
+
+* Secondo passo: le combinazioni
+
+Ora la regola del primo capitolo, quella in due righe: per valutare una combinazione si valutano
+tutte le sue parti, e si applica il valore della prima ai valori delle altre.
+
+#+begin_src elisp
+(defun m-apply (proc args)
+  (apply proc args))
+(defun m-eval (expr env)
+  (cond ((self-evaluating-p expr) expr)
+        ((symbolp expr) (lookup expr env))
+        ((consp expr)
+         (m-apply (m-eval (car expr) env)
+                  (mapcar (lambda (e) (m-eval e env))
+                          (cdr expr))))
+        (t (error "Non so valutare: %S" expr))))
+#+end_src
+
+#+RESULTS:
+: m-apply
+: m-eval
+
+Il ramo nuovo è la regola, trascritta. La prima parte, =(car expr)=, si valuta come le altre: è la
+regola di Racket, non quella di Emacs Lisp. Nella nostra macchina c'è un registro solo, e in testa a
+una combinazione si può mettere qualunque espressione. Le altre parti si valutano con un =mapcar=.
+Poi si passa ad =m-apply=, che per ora sa fare una cosa sola: girare il lavoro all'=apply= di Emacs.
+
+Ma che cosa vale =+=, per la nostra macchina? Ciò che trova nell'ambiente. Dunque le operazioni vanno
+scritte nel registro, come ogni altro nome.
+
+#+begin_src elisp
+(defvar arithmetic
+  (list (list (cons '+ #'+) (cons '* #'*) (cons '- #'-)
+              (cons '< #'<) (cons 'rate 10))))
+(m-eval '(+ 1 (* 2 3)) arithmetic)
+(m-eval '(* rate (- 10 7)) arithmetic)
+#+end_src
+
+#+RESULTS:
+: arithmetic
+: 7
+: 30
+
+Si guardi una riga del registro: =(cons '+ #'+)=. A sinistra il simbolo, con l'apostrofo: il nome,
+nel registro della nostra macchina. A destra la procedura di Emacs che somma, presa dal registro delle
+procedure di Emacs con =#'=: la cosa. Il registro è il luogo dove un nome incontra ciò che nomina; e
+qui si vede, in una coppia, il passaggio da due registri a uno.
+
+Abbiamo già superato =g-calc=. Quello conosceva due operazioni, cablate nel suo =cond=; questo non ne
+conosce nessuna, e le sa tutte: basta aggiungere una riga al registro. Nella macchina non c'è scritto
+=+= da nessuna parte.
+
+* Terzo passo: le eccezioni
+
+Le forme speciali sono le espressioni che non seguono la regola, e ciascuna ha un ramo suo. Per
+riconoscerle si legge il cartiglio.
+
+#+begin_src elisp
+(defun tagged-p (expr tag)
+  (and (consp expr) (eq (car expr) tag)))
+#+end_src
+
+#+RESULTS:
+: tagged-p
+
+Cominciamo dalle due più semplici. =quote= restituisce ciò che contiene, senza valutarlo. =if= valuta
+la domanda, e poi uno solo dei due rami.
+
+#+begin_src elisp
+(defun m-eval (expr env)
+  (cond ((self-evaluating-p expr) expr)
+        ((symbolp expr) (lookup expr env))
+        ((tagged-p expr 'quote) (cadr expr))
+        ((tagged-p expr 'if)
+         (if (m-eval (cadr expr) env)
+             (m-eval (caddr expr) env)
+           (m-eval (cadddr expr) env)))
+        ((consp expr)
+         (m-apply (m-eval (car expr) env)
+                  (mapcar (lambda (e) (m-eval e env))
+                          (cdr expr))))
+        (t (error "Non so valutare: %S" expr))))
+(m-eval ''(a b c) arithmetic)
+(m-eval '(if (< 1 2) 10 never-defined) arithmetic)
+#+end_src
+
+#+RESULTS:
+: m-eval
+: (a b c)
+: 10
+
+I rami nuovi stanno /prima/ di quello delle combinazioni, e l'ordine conta: una =quote= è anch'essa
+una lista, e se arrivasse al ramo generale verrebbe trattata come una chiamata.
+
+Il primo esempio ha due apostrofi, e vale la pena capirli. Il primo è di Emacs: ferma tutto ciò che
+segue e ce lo consegna come dato. Ciò che segue è =(quote (a b c))=, e questo secondo =quote=, ormai
+soltanto un simbolo in testa a una lista, è per la nostra macchina. Due macchine, due apostrofi.
+
+Nel secondo esempio compare un nome, =never-defined=, che nel registro non c'è. Non succede niente,
+perché nessuno lo ha cercato: =if= ha valutato il ramo buono e ha lasciato l'altro dov'era. È la
+ragione, detta al primo capitolo, per cui =if= non può essere una procedura; qui la si vede nel
+codice. Il ramo delle combinazioni fa un =mapcar= su tutte le parti. Il ramo di =if= no.
+
+(Il nostro =if= usa il vero e il falso di Emacs Lisp: la macchina è falsa dove Emacs è falso, cioè
+su =nil=. Uno Scheme vero distinguerebbe il falso dalla lista vuota; il nostro, come Emacs Lisp, no.)
+
+* Quarto passo: le procedure
+
+Finora la nostra macchina applica soltanto le procedure di Emacs. Ora le diamo le sue.
+
+Che cosa deve fare =m-eval= davanti a una =lambda=? Lo dice la regola 2 del capitolo 8: fabbricare un
+oggetto con i parametri, il corpo, e l'ambiente in cui ci si trova. L'oggetto è un dato con il
+cartiglio, dietro la sua barriera.
+
+#+begin_src elisp
+(defun make-procedure (params body env)
+  (list 'procedure params body env))
+(defun procedure-parameters (p) (cadr p))
+(defun procedure-body (p) (caddr p))
+(defun procedure-env (p) (cadddr p))
+#+end_src
+
+#+RESULTS:
+: make-procedure
+: procedure-parameters
+: procedure-body
+: procedure-env
+
+E che cosa deve fare =m-apply= quando ne riceve uno? Lo dice la regola 3: aprire un registro nuovo con
+i parametri accanto agli argomenti, farlo rimandare all'ambiente che la procedura si porta dietro, e
+valutare lì il corpo. Serve chi apre il registro. (SICP lo chiama =make-frame=; in Emacs =make-frame=
+c'è già, e apre una finestra nuova sullo schermo. Il nostro si chiama =make-bindings=.)
+
+#+begin_src elisp
+(defun make-bindings (names values)
+  (if (null names)
+      nil
+    (cons (cons (car names) (car values))
+          (make-bindings (cdr names) (cdr values)))))
+(defun extend-env (names values env)
+  (cons (make-bindings names values) env))
+#+end_src
+
+#+RESULTS:
+: make-bindings
+: extend-env
+
+Ed ecco le due procedure.
+
+#+begin_src elisp
+(defun m-eval (expr env)
+  (cond ((self-evaluating-p expr) expr)
+        ((symbolp expr) (lookup expr env))
+        ((tagged-p expr 'quote) (cadr expr))
+        ((tagged-p expr 'if)
+         (if (m-eval (cadr expr) env)
+             (m-eval (caddr expr) env)
+           (m-eval (cadddr expr) env)))
+        ((tagged-p expr 'lambda)
+         (make-procedure (cadr expr) (caddr expr) env))
+        ((consp expr)
+         (m-apply (m-eval (car expr) env)
+                  (mapcar (lambda (e) (m-eval e env))
+                          (cdr expr))))
+        (t (error "Non so valutare: %S" expr))))
+(defun m-apply (proc args)
+  (cond ((tagged-p proc 'procedure)
+         (m-eval (procedure-body proc)
+                 (extend-env (procedure-parameters proc)
+                             args
+                             (procedure-env proc))))
+        ((functionp proc)
+         (apply proc args))
+        (t (error "Non è una procedura: %S" proc))))
+#+end_src
+
+#+RESULTS:
+: m-eval
+: m-apply
+
+=m-apply= ora sceglie. Se ciò che riceve è una lista con il cartiglio =procedure=, una /composta/, fa
+ciò che dice la regola, e per valutare il corpo chiama =m-eval=. Se è una procedura di Emacs, una
+/primitiva/, gliela lascia eseguire. (L'ordine dei due rami qui conta più che in Racket: =functionp=
+di Emacs riconosce come procedura anche certe liste, quelle che cominciano con =lambda=, e conviene
+che le nostre composte vengano guardate prima.)
+
+Il cerchio si è chiuso. =m-eval=, nel ramo delle combinazioni, chiama =m-apply=; =m-apply=, nel ramo
+delle composte, chiama =m-eval=. Sono le due frasi che al primo capitolo avevamo messo una accanto
+all'altra, e ciascuna finiva chiamando l'altra.
+
+Vediamo prima che cosa fabbrica una =lambda=, in un ambiente vuoto per non riempire la pagina:
+
+#+begin_src elisp
+(m-eval '(lambda (x) (* x x)) nil)
+#+end_src
+
+#+RESULTS:
+: (procedure (x) (* x x) nil)
+
+Una lista di quattro elementi: il cartiglio, i parametri, il corpo così com'è, l'ambiente (qui vuoto,
+=nil=). Una procedura, vista da dentro la macchina, non è altro. E ora applichiamola.
+
+#+begin_src elisp
+(m-eval '((lambda (x) (* x x)) 7) arithmetic)
+(m-eval '(((lambda (n) (lambda (x) (+ x n))) 5) 10) arithmetic)
+#+end_src
+
+#+RESULTS:
+: 49
+: 15
+
+Il secondo esempio è l'=adder= del capitolo 3, senza nomi: una procedura che ne fabbrica un'altra, e
+quella ricorda il 5. E si guardi la testa della combinazione: =((lambda (n) ...) 5)=, un'espressione
+qualunque, esattamente ciò che al capitolo 3 Emacs Lisp ci aveva negato. Nella nostra macchina si
+scrive, perché la testa si valuta come il resto.
+
+Le chiusure funzionano, e non abbiamo scritto niente apposta per farle funzionare. Funzionano perché
+=make-procedure= ha messo via =env=, e =m-apply= ha esteso quello e non un altro. Tutta la visibilità
+lessicale sta nelle parole =(procedure-env proc)=.
+
+* Quinto passo: dare un nome
+
+Manca =define=, e porta con sé un problema. Definire vuol dire /aggiungere/ una riga a un registro, e
+i nostri registri sono liste che nessuno modifica. Bisogna che il registro stia in un posto che si
+può riscrivere.
+
+Racket ha per questo un attrezzo apposta, la /casella/. In Emacs Lisp non serve inventarla: una coppia
+lo è già, perché =setcar= la modifica (capitolo 8). Mettiamo ogni registro nel =car= di una coppia, e
+diamo all'attrezzo i suoi tre nomi.
+
+#+begin_src elisp
+(defun make-box (value) (list value))
+(defun box-value (box) (car box))
+(defun box-set (box value) (setcar box value))
+(defun extend-env (names values env)
+  (cons (make-box (make-bindings names values)) env))
+(defun lookup (name env)
+  (if (null env)
+      (error "Nome senza valore: %S" name)
+    (let ((binding (lookup-in-frame name (box-value (car env)))))
+      (if binding
+          (cdr binding)
+        (lookup name (cdr env))))))
+(defun define-variable (name value env)
+  (box-set (car env)
+           (cons (cons name value) (box-value (car env))))
+  name)
+#+end_src
+
+#+RESULTS:
+: make-box
+: box-value
+: box-set
+: extend-env
+: lookup
+: define-variable
+
+Abbiamo cambiato come è fatto un ambiente, toccando le procedure che lo sanno. =m-eval= e =m-apply=
+stanno sopra la barriera, e non c'è bisogno di riaprirle per questo: è il capitolo 4 che rende il suo
+servizio.
+
+A =m-eval= aggiungiamo il ramo di =define=, che valuta l'espressione e scrive il risultato nel registro
+corrente. Questa è la macchina completa.
+
+#+begin_src elisp
+(defun m-eval (expr env)
+  (cond ((self-evaluating-p expr) expr)
+        ((symbolp expr) (lookup expr env))
+        ((tagged-p expr 'quote) (cadr expr))
+        ((tagged-p expr 'if)
+         (if (m-eval (cadr expr) env)
+             (m-eval (caddr expr) env)
+           (m-eval (cadddr expr) env)))
+        ((tagged-p expr 'lambda)
+         (make-procedure (cadr expr) (caddr expr) env))
+        ((tagged-p expr 'define)
+         (define-variable (cadr expr)
+                          (m-eval (caddr expr) env)
+                          env))
+        ((consp expr)
+         (m-apply (m-eval (car expr) env)
+                  (mapcar (lambda (e) (m-eval e env))
+                          (cdr expr))))
+        (t (error "Non so valutare: %S" expr))))
+#+end_src
+
+#+RESULTS:
+: m-eval
+
+Le serve un ambiente da cui partire, con le primitive. I nomi sono quelli di Scheme (=null?=, con il
+punto di domanda); le procedure, quelle di Emacs che fanno la stessa cosa.
+
+#+begin_src elisp
+(defvar primitive-names
+  '(+ - * / = < > cons car cdr null?))
+(defvar primitive-values
+  (list #'+ #'- #'* #'/ #'= #'< #'> #'cons #'car #'cdr #'null))
+(defvar the-env
+  (extend-env primitive-names primitive-values nil))
+#+end_src
+
+#+RESULTS:
+: primitive-names
+: primitive-values
+: the-env
+
+E adesso le si può parlare come si parla a Racket dal primo capitolo.
+
+#+begin_src elisp
+(m-eval '(define square (lambda (x) (* x x))) the-env)
+(m-eval '(square 12) the-env)
+(m-eval '(define factorial
+           (lambda (n)
+             (if (= n 1)
+                 1
+                 (* n (factorial (- n 1))))))
+        the-env)
+(m-eval '(factorial 10) the-env)
+#+end_src
+
+#+RESULTS:
+: square
+: 144
+: factorial
+: 3628800
+
+Il fattoriale del capitolo 2, ricorsivo, calcolato da una macchina scritta da noi. La ricorsione non
+ha richiesto niente: =factorial= viene cercato nel registro ogni volta che serve, e quando serve c'è.
+(E si noti il rientro di =if= nel programma fra virgolette: è quello di Racket, perché quel programma
+è nel nostro piccolo Scheme.)
+
+Procedure che ricevono e restituiscono procedure, senza =funcall=:
+
+#+begin_src elisp
+(m-eval '(define compose
+           (lambda (f g) (lambda (x) (f (g x)))))
+        the-env)
+(m-eval '((compose square square) 3) the-env)
+#+end_src
+
+#+RESULTS:
+: compose
+: 81
+
+E le liste, con una =length= definita /nel nostro linguaggio/:
+
+#+begin_src elisp
+(m-eval '(define length
+           (lambda (items)
+             (if (null? items)
+                 0
+                 (+ 1 (length (cdr items))))))
+        the-env)
+(m-eval '(length '(a b c d)) the-env)
+(length '(a b c d))
+#+end_src
+
+#+RESULTS:
+: length
+: 4
+: 4
+
+Questa volta la si è potuta chiamare =length= senza prefisso, e senza rompere niente: il nome sta nel
+registro della nostra macchina, non in quello di Emacs. L'ultima riga lo mostra: la =length= di Emacs
+è dove era.
+
+Si contino le righe di =m-eval= e di =m-apply=. Al primo capitolo si era promesso che sarebbero state
+lunghe poco più di come le avevamo dette a parole.
+
+** La pila, di nuovo
+
+Una macchina dentro una macchina costa. Ogni chiamata del nostro linguaggio è, per Emacs, una mezza
+dozzina di chiamate di =m-eval= e =m-apply=, e il soffitto del capitolo 2 arriva prima.
+
+#+begin_src elisp
+(m-eval '(factorial 300) the-env)
+(let ((max-lisp-eval-depth 10000))
+  (length (number-to-string (m-eval '(factorial 300) the-env))))
+#+end_src
+
+#+RESULTS:
+: *** Eval error ***  Lisp nesting exceeds ‘max-lisp-eval-depth’: 1601
+: 615
+
+(Il fattoriale di trecento ha più di seicento cifre; ne chiediamo soltanto quante sono.)
+
+Il rimedio, qui, è un =let= su una variabile speciale (capitolo 8): per la durata di questo calcolo, e
+solo per quella, la pila di Emacs può essere più alta. Finito il =let=, il soffitto torna dov'era.
+
+* Quello che non abbiamo scritto
+
+Una pagina di codice per un linguaggio intero pare un gioco di prestigio, e in parte lo è. Conviene
+dire dove sta il trucco, perché ogni voce è una lezione.
+
+*Non abbiamo scritto un analizzatore.* Chi costruisce un interprete per un linguaggio qualunque passa
+la prima metà del lavoro a trasformare un testo in un albero: lettere, parole, precedenze, parentesi.
+Noi abbiamo ricevuto l'albero già fatto, da un apostrofo. È il conto del capitolo 6 che arriva a
+saldo: le parentesi del primo giorno erano il prezzo, questo è ciò che compravano.
+
+*Non abbiamo scritto i numeri, né le coppie.* Li abbiamo presi da Emacs, e li abbiamo passati alla
+nostra macchina attraverso il registro. Sono le barriere del capitolo 4: la macchina sta sopra, e
+ignora di che cosa siano fatti.
+
+*Non abbiamo scritto la memoria.* I registri che non servono più, qualcuno li butta via. Lo fa Emacs,
+e noi non ce ne siamo nemmeno accorti.
+
+*E abbiamo usato =if= per fare =if=.* Questa è la voce più strana. Il ramo di =if= nella nostra
+macchina è scritto con un =if= di Emacs Lisp; la ricorsione del nostro linguaggio riposa sulla
+ricorsione di Emacs Lisp. Non abbiamo spiegato il linguaggio a partire da qualcosa di più semplice.
+Lo abbiamo spiegato a partire da sé stesso.
+
+* Le mani che si disegnano
+
+C'è una litografia di Escher, del 1948, con due mani che escono da un foglio, e ciascuna tiene una
+matita e sta disegnando il polsino dell'altra. Un valutatore scritto nel linguaggio che valuta si dice
+/metacircolare/, e fa lo stesso effetto. Il nostro lo è a metà: scritto in un Lisp, valuta un altro
+Lisp, parente stretto.
+
+Non è un difetto, purché si sappia che cosa dà e che cosa no. Un dizionario spiega le parole con altre
+parole, e a chi non ne sa nessuna non serve; a chi ne sa abbastanza, insegna tutte le altre con una
+precisione che nessun altro strumento ha. La nostra pagina è un dizionario di questo genere. Dice
+/esattamente/ che cosa vuol dire visibilità lessicale, che cosa distingue una forma speciale da una
+procedura, quando un argomento viene valutato: non in prosa, ma in un testo che si può eseguire, e
+correggere se è sbagliato.
+
+Quello che non dice è come tutto questo riposi, in fondo, su qualcosa che non è Lisp. Come fa una
+macchina di ferro a ricordare, mentre scende nella ricorsione, tutte le moltiplicazioni lasciate in
+sospeso? Lo abbiamo delegato a Emacs, che ha un soffitto proprio per questo. È la domanda del capitolo
+13.
+
+La storia di questa pagina merita due righe. John McCarthy la scrisse nel 1960 come un esercizio di
+matematica: voleva mostrare che Lisp poteva descrivere sé stesso in modo più elegante delle macchine
+di Turing, e definì =eval= sulla carta. Non pensava di eseguirla. Fu un suo studente, Steve Russell,
+a osservare che quella definizione si poteva tradurre a mano in istruzioni per l'IBM 704. McCarthy
+raccontò di avergli risposto che stava confondendo la teoria con la pratica: quell'=eval= era fatto
+per essere letto. Russell lo tradusse lo stesso, e da quel momento Lisp ebbe un interprete. Anni dopo
+Alan Kay, davanti a quella mezza pagina nel manuale, la chiamò le equazioni di Maxwell del software.
+
+* La macchina è nostra
+
+Fin qui abbiamo rifatto, in piccolo, ciò che esisteva. Ma un linguaggio di cui si possiede il
+valutatore è un linguaggio che si può cambiare, e questa è la vera ragione per costruirlo.
+
+Proviamo con una cosa piccola. Alla nostra macchina manca =let=. Al capitolo 3 si era detto che =let= è
+un vestito: una =lambda= applicata subito. Se è così, non serve insegnare alla macchina a valutarlo.
+Basta insegnarle a /svestirlo/: prendere la lista che comincia con =let= e costruire la lista
+equivalente con =lambda=.
+
+#+begin_src elisp
+(defun let-to-application (expr)
+  (let ((bindings (cadr expr))
+        (body (caddr expr)))
+    (cons (list 'lambda (mapcar #'car bindings) body)
+          (mapcar #'cadr bindings))))
+(let-to-application '(let ((x 3) (y 4)) (+ (* x x) (* y y))))
+#+end_src
+
+#+RESULTS:
+: let-to-application
+: ((lambda (x y) (+ (* x x) (* y y))) 3 4)
+
+È una procedura da liste a liste, come =deriv=. Riceve un programma e ne restituisce un altro. Nella
+macchina, un ramo solo: se è un =let=, lo si traduce e si valuta la traduzione.
+
+#+begin_src elisp
+(defun m-eval (expr env)
+  (cond ((self-evaluating-p expr) expr)
+        ((symbolp expr) (lookup expr env))
+        ((tagged-p expr 'quote) (cadr expr))
+        ((tagged-p expr 'if)
+         (if (m-eval (cadr expr) env)
+             (m-eval (caddr expr) env)
+           (m-eval (cadddr expr) env)))
+        ((tagged-p expr 'lambda)
+         (make-procedure (cadr expr) (caddr expr) env))
+        ((tagged-p expr 'define)
+         (define-variable (cadr expr)
+                          (m-eval (caddr expr) env)
+                          env))
+        ((tagged-p expr 'let)
+         (m-eval (let-to-application expr) env))
+        ((consp expr)
+         (m-apply (m-eval (car expr) env)
+                  (mapcar (lambda (e) (m-eval e env))
+                          (cdr expr))))
+        (t (error "Non so valutare: %S" expr))))
+(m-eval '(let ((x 3) (y 4)) (+ (* x x) (* y y))) the-env)
+#+end_src
+
+#+RESULTS:
+: m-eval
+: 25
+
+Abbiamo aggiunto una forma al linguaggio senza aggiungere niente al suo significato. Una forma così si
+dice /derivata/, e il meccanismo, una procedura che riscrive un pezzo di programma prima che venga
+valutato, è quello delle macro del capitolo 6. Gran parte di ciò che in Emacs Lisp sembra primitivo,
+=when=, =unless=, =dolist=, lo stesso =defun=, è fatto in questo modo sopra un nocciolo che non è molto
+più grande del nostro; lo si è visto con =macroexpand=.
+
+Per aggiungere quel ramo abbiamo dovuto riaprire =m-eval=, e chi ha letto il capitolo 7 ha
+riconosciuto il fastidio, e conosce il rimedio: una tabella dal simbolo alla procedura che tratta
+quella forma. È uno degli esercizi.
+
+Cambiamenti più profondi costano altrettanto poco. Se in =m-apply= il registro nuovo rimandasse
+all'ambiente di chi chiama invece che a quello della procedura, il linguaggio avrebbe la visibilità
+dinamica, quella del vecchio Emacs Lisp: è una riga. Se =m-eval=, in testa a una combinazione,
+cercasse in un registro delle procedure separato, il linguaggio sarebbe un Lisp-2, come Emacs Lisp: è
+un altro esercizio. Se =m-eval=, nel ramo delle combinazioni, non valutasse gli argomenti ma li
+avvolgesse in promesse, il linguaggio diventerebbe quello degli stream: è l'argomento del prossimo
+capitolo. Le grandi scelte che distinguono un linguaggio da un altro, viste da qui, sono piccole
+differenze in una pagina.
+
+* Rileggere il libro
+
+In fondo a ogni capitolo, una sezione chiamata «In controluce» ha guardato le due regole da
+un'angolazione nuova. Ora che sono scritte, si può fare il percorso al contrario: una riga della
+macchina, e il capitolo da cui viene.
+
+| nella macchina                         | l'idea                                           | cap. |
+|----------------------------------------+--------------------------------------------------+------|
+| =(self-evaluating-p expr)=             | i valori valgono sé stessi                       | 1    |
+| =(lookup expr env)=                    | un nome vale ciò che dice il registro            | 1, 8 |
+| =(tagged-p expr 'quote)=               | usare e nominare; il codice è dato               | 6    |
+| =(tagged-p expr 'if)=                  | le forme speciali decidono che cosa valutare     | 1, 9 |
+| =(make-procedure … env)=               | una procedura è un valore, e ricorda dove è nata | 3, 8 |
+| =(define-variable …)=                  | dare un nome; un posto che cambia                | 1, 8 |
+| =(let-to-application expr)=           | le forme derivate                                | 3, 6 |
+| =(m-eval (car expr) env)=              | un registro solo: la testa si valuta             | 1, 3 |
+| =(mapcar … (cdr expr))=                | valutare tutte le parti                          | 1, 5 |
+| =(tagged-p proc 'procedure)=           | dati con il cartiglio; scegliere sulla specie    | 7    |
+| =(apply proc args)=                    | le primitive, ricevute da sotto la barriera      | 4, 5 |
+| =(extend-env … (procedure-env proc))=  | applicare è aprire un registro                   | 2, 8 |
+
+Non c'è una riga che non abbia una storia, e non c'è capitolo che non abbia lasciato una riga. Il
+libro, fin qui, è stato la costruzione lenta di questa pagina.
+
+* Racket accanto
+
+La stessa macchina in Racket è quasi la stessa pagina. Cambiano tre cose, e sono le tre differenze
+del libro: il falso (=#f= invece di =nil=), la casella (=box= invece di una coppia), le procedure
+primitive (=+= invece di =#'+=).
+
+#+begin_src racket
+(define (lookup name env)
+  (if (null? env)
+      (error "nome senza valore" name)
+      (let ([binding (assq name (unbox (car env)))])
+        (if binding (cdr binding) (lookup name (cdr env))))))
+(define (extend-env names values env)
+  (cons (box (map cons names values)) env))
+(define (tagged? expr tag) (and (pair? expr) (eq? (car expr) tag)))
+(define (m-eval expr env)
+  (cond [(or (number? expr) (string? expr) (boolean? expr)) expr]
+        [(symbol? expr) (lookup expr env)]
+        [(tagged? expr 'quote) (cadr expr)]
+        [(tagged? expr 'if)
+         (if (m-eval (cadr expr) env)
+             (m-eval (caddr expr) env)
+             (m-eval (cadddr expr) env))]
+        [(tagged? expr 'lambda) (list 'procedure (cadr expr) (caddr expr) env)]
+        [(tagged? expr 'define)
+         (set-box! (car env) (cons (cons (cadr expr) (m-eval (caddr expr) env))
+                                   (unbox (car env))))]
+        [(pair? expr)
+         (m-apply (m-eval (car expr) env)
+                  (map (lambda (e) (m-eval e env)) (cdr expr)))]
+        [else (error "non so valutare" expr)]))
+(define (m-apply proc args)
+  (cond [(procedure? proc) (apply proc args)]
+        [(tagged? proc 'procedure)
+         (m-eval (caddr proc) (extend-env (cadr proc) args (cadddr proc)))]
+        [else (error "non è una procedura" proc)]))
+(define the-env (extend-env '(+ - * = null? car cdr) (list + - * = null? car cdr) '()))
+(m-eval '(define factorial (lambda (n) (if (= n 1) 1 (* n (factorial (- n 1)))))) the-env)
+(string-length (number->string (m-eval '(factorial 300) the-env)))
+#+end_src
+
+#+RESULTS:
+: 615
+
+Racket non ha bisogno di alzare il soffitto: la sua pila cresce finché c'è memoria.
+
+* Altrove
+
+*Tutti gli interpreti hanno questa forma.* Anche quello di Emacs. La funzione che valuta un'espressione
+di Emacs Lisp è scritta in C, si chiama =eval_sub= e sta nel file =eval.c= dei sorgenti di Emacs: un
+simbolo si cerca, una lista si guarda in testa, e se in testa c'è una forma speciale la si tratta a
+parte, altrimenti si valutano gli argomenti e si applica. È il nostro =cond=, in un'altra lingua, con
+un ramo in più per le macro. Quello di Python sta in un file C di migliaia di righe, e il suo cuore è
+un ciclo con dentro una grande scelta sulla specie di istruzione. La differenza è che non lavora sul
+programma com'è scritto: Python prima analizza il testo, poi lo traduce in una fila di istruzioni più
+semplici, e l'interprete esegue quelle. Sono i due lavori che a noi sono stati risparmiati.
+
+*Il cerchio, nei compilatori.* Un linguaggio che si implementa in sé stesso non è una curiosità di
+Lisp. Il compilatore del C è scritto in C; quello di Rust in Rust. Ogni volta c'è stato un primo passo
+fatto in un altro linguaggio, il primo compilatore di Rust era in OCaml, e poi quel primo passo è
+stato buttato via, come un'impalcatura. Emacs stesso è un cerchio a metà: il nocciolo in C, e sopra,
+in Emacs Lisp, quasi tutto il resto, compreso il compilatore che traduce Emacs Lisp in codice per la
+sua macchina.
+
+*E il cerchio ha un'ombra.* Nel 1984 Ken Thompson, ricevendo il premio Turing, tenne un discorso
+intitolato /Reflections on Trusting Trust/. Mostrò che un compilatore capace di compilare sé stesso può
+contenere un comportamento che non compare in nessun sorgente: basta insegnargli, una volta, a
+riconoscere il proprio codice e a reinserirvi il trucco ogni volta che viene ricompilato. Poi si
+cancella il trucco dal sorgente, e resta nel binario per sempre. Le mani di Escher possono disegnarsi
+addosso qualcosa che nessuno ha più modo di leggere. È il motivo per cui, in fondo a ogni cerchio, a
+qualcuno interessa sapere che cosa c'è sotto.
+
+* Alla prova
+
+Ogni esercizio è una modifica alla macchina. Conviene tenerne una copia buona da parte.
+
+1. Si segua a mano la valutazione di =((lambda (x) (+ x 1)) 2)= nella nostra macchina, scrivendo in
+   fila ogni chiamata a =m-eval= e a =m-apply= con i loro argomenti. Quante sono? In che ordine si
+   alternano? (=M-x trace-function= su =m-eval= e =m-apply= lo fa fare a Emacs: si confronti.)
+
+2. La nostra macchina non conosce l'abbreviazione =(define (square x) (* x x))=. La si aggiunga. È una
+   forma derivata: basta riscriverla nella forma lunga.
+
+3. Si aggiunga =cond= come forma derivata, traducendolo in =if= annidati.
+
+4. Si aggiunga =begin=, e si faccia in modo che il corpo di una =lambda= possa contenere più
+   espressioni.
+
+5. Si aggiunga =set!=. Servirà una procedura che, come =lookup=, cerca il nome lungo la catena dei
+   registri, ma invece di restituire il valore lo cambia nel registro in cui lo trova. Poi si riscriva
+   nel nostro linguaggio il =make-withdraw= del capitolo 8, e lo si provi.
+
+6. Si cambi =m-apply= in modo che il linguaggio abbia la visibilità dinamica: il registro nuovo deve
+   rimandare all'ambiente di chi chiama. (=m-apply= dovrà ricevere quell'ambiente.) Si definiscano
+   =rate=, =fee= e =bill= come al capitolo 8: quanto vale ora =(bill 99)=? E l'=adder= funziona ancora?
+
+7. Si faccia della macchina un Lisp-2: un secondo ambiente per le procedure, in cui scrive una forma
+   =defun=, e in cui =m-eval= cerca la testa di una combinazione quando è un simbolo. Poi si aggiungano
+   =function= e =funcall=. Che cosa si è dovuto toccare? Che cosa diventa impossibile scrivere?
+
+8. Si riscriva =m-eval= guidato dai dati: una tabella dal simbolo in testa alla procedura che tratta
+   quella forma speciale, con =put= e =get= di Emacs. Poi si aggiungano =and= e =or= senza toccare
+   =m-eval=.
+
+9. Si definisca nel nostro linguaggio, con =define= e =lambda=, una procedura =new-if= che prende tre
+   argomenti e sceglie fra il secondo e il terzo. La si provi con =(new-if (< 1 2) 10 never-defined)=.
+   Che cosa succede, e in quale riga della macchina? Che cosa bisognerebbe cambiare perché funzionasse?
+
+Gli esercizi 3 e 8 rielaborano i 4.5 e 4.3 di SICP. L'ultimo è la porta del prossimo capitolo.
+
+→ [[file:11-cambiare.org][11. Cambiare la macchina]]
