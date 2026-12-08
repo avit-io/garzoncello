@@ -4,13 +4,56 @@ body {
   background: var(--surface); color: var(--ink); font-family: var(--font-serif);
   font-size: 19px; line-height: 31px; margin: 0;
 }
-#content { max-width: 46rem; margin: 0 auto; padding: var(--space-6, 2rem) var(--space-4, 1rem); }
+#content { max-width: 46rem; margin: 0 auto; padding: 0 var(--space-4, 1rem) var(--space-16, 4rem); }
 h1, h2, h3, h4, .title, .subtitle { font-family: var(--font-display); color: var(--ink); }
-.subtitle { color: var(--ink-muted); font-size: 0.8em; }
-h2, h3 { border-bottom: 2px solid var(--surface-lead-strong); padding-bottom: var(--space-1, 0.25rem); }
-a, a:visited { color: var(--syn-apply); }
+h2 {
+  margin-top: var(--space-16, 4rem);
+  border-bottom: 2px solid var(--surface-lead-strong); padding-bottom: var(--space-1, 0.25rem);
+}
+h3 { margin-top: var(--space-10, 2.5rem); }
+a, a:visited { color: var(--syn-apply); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: var(--cinabro); }
 code, kbd, pre, tt { font-family: var(--font-mono); font-size: 0.85em; }
 code { background: var(--surface-sunken); padding: 0 0.2em; }
+::selection { background: var(--selection); }
+
+/* La testata: una fascia scura, larga quanto la finestra, con il titolo in ocra. */
+header {
+  background: var(--nero); color: var(--ocra-pastello);
+  margin: 0 calc(50% - 50vw) var(--space-10, 2.5rem);
+  padding: var(--space-10, 2.5rem) calc(50vw - 50%) var(--space-6, 1.5rem);
+  border-bottom: 6px solid var(--ocra);
+}
+header .title {
+  color: var(--ocra-pastello); text-align: left; margin: 0;
+  font-size: 2.6em; line-height: 1.1; font-weight: 800; letter-spacing: 0.01em;
+}
+header .subtitle {
+  color: var(--ocra); font-family: var(--font-sans); font-size: 0.85em;
+  letter-spacing: 0.08em; text-transform: uppercase; margin: var(--space-2, 0.5rem) 0 0;
+}
+/* Sopra il titolo di un capitolo, la strada per l'indice. */
+#org-div-home-and-up {
+  background: var(--nero); margin: 0; padding: var(--space-4, 1rem) max(var(--space-4, 1rem), calc(50% - 23rem)) 0;
+  font-family: var(--font-sans); font-size: 0.8em; letter-spacing: 0.08em; text-transform: uppercase;
+}
+#org-div-home-and-up a { color: var(--ocra); text-decoration: none; }
+#org-div-home-and-up a::before { content: "← "; }
+#org-div-home-and-up a:hover { color: var(--ocra-pastello); }
+#org-div-home-and-up ~ #content header { padding-top: var(--space-4, 1rem); }
+
+/* L'apertura dell'indice, un po' più grande; e l'invito a cominciare. */
+.lead p { font-size: 1.15em; line-height: 1.6; }
+.lead p::first-letter {
+  float: left; font-family: var(--font-display); font-weight: 800; color: var(--cinabro);
+  font-size: 3.4em; line-height: 0.9; margin: 0.08em 0.1em 0 0;
+}
+.cominciare a, .cominciare a:visited {
+  display: inline-block; background: var(--primary); color: var(--on-primary);
+  font-family: var(--font-sans); font-weight: 700; letter-spacing: 0.04em; text-decoration: none;
+  padding: var(--space-2, 0.5rem) var(--space-6, 1.5rem); border-radius: var(--radius-1, 3px);
+}
+.cominciare a:hover { background: var(--cinabro); color: var(--ocra-pastello); }
 
 /* Un esempio: il codice, poi ciò che la macchina ha risposto, attaccato sotto. */
 .org-src-container { margin: var(--space-4, 1rem) 0 0; }
@@ -22,15 +65,44 @@ pre.src, pre.example {
 pre.src { border-left: 3px solid var(--syn-apply); }
 pre.src-racket { border-left-color: var(--syn-special); }
 pre.src::before {
-  display: block; font-family: var(--font-display); font-size: 0.75em; color: var(--ink-muted);
+  display: block; font-family: var(--font-sans); font-size: 0.75em; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--syn-apply); margin-bottom: var(--space-1, 0.25rem);
 }
 pre.src-elisp::before { content: "Emacs Lisp"; }
-pre.src-racket::before { content: "Racket"; }
+pre.src-racket::before { content: "Racket"; color: var(--syn-special); }
 /* La risposta: le righe che Org scrive sotto #+RESULTS. */
 .org-src-container + pre.example {
   background: var(--surface-raised); color: var(--syn-value); border-left: 3px solid var(--surface-lead-strong);
   margin-bottom: var(--space-4, 1rem);
 }
+
+/* Le stesse espressioni nei due Lisp, una colonna ciascuno. */
+.due { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-4, 1rem); margin: var(--space-6, 1.5rem) 0; }
+.due .org-src-container { grid-row: 1; margin: 0; }
+.due .org-src-container, .due pre { min-width: 0; }
+.due pre.example { grid-row: 2; margin: 0; }
+.due pre.src { height: 100%; box-sizing: border-box; }
+@media (max-width: 40rem) {
+  .due { grid-template-columns: 1fr; }
+  .due .org-src-container, .due pre.example { grid-row: auto; }
+}
+
+/* Il percorso: ogni parte una tavola, con i suoi capitoli. */
+#outline-container-percorso .outline-3 {
+  background: var(--surface-raised); margin: var(--space-4, 1rem) 0;
+  padding: var(--space-2, 0.5rem) var(--space-6, 1.5rem) var(--space-1, 0.25rem);
+  border-left: 4px solid var(--ocra-terra);
+}
+#outline-container-percorso h3 {
+  margin: var(--space-2, 0.5rem) 0 0; font-family: var(--font-sans); font-size: 0.8em;
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--ocra-terra);
+}
+#outline-container-percorso ol { padding-left: 2.2em; margin: var(--space-2, 0.5rem) 0; }
+#outline-container-percorso li { margin: var(--space-2, 0.5rem) 0; line-height: 1.5; }
+#outline-container-percorso li::marker {
+  font-family: var(--font-display); font-weight: 800; color: var(--cinabro);
+}
+#outline-container-percorso li > a:first-child { font-family: var(--font-display); font-weight: 700; }
 
 blockquote { border-left: 3px solid var(--surface-lead-strong); margin-left: 0; padding-left: var(--space-4, 1rem); }
 table { border-collapse: collapse; margin: var(--space-4, 1rem) 0; }

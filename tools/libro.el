@@ -239,6 +239,12 @@ ocra.css, made by bottega, is expected in that directory already."
         (org-export-with-toc nil)
         (org-html-doctype "html5")
         (org-html-html5-fancy t)
+        ;; Every chapter has, above its title, the way back to the index; the index sets its own
+        ;; link to nothing, and so has none.
+        (org-html-link-home "index.html")
+        (org-html-link-up "index.html")
+        (org-html-home/up-format
+         "<nav id=\"org-div-home-and-up\"><a href=\"%s\">Garzoncello</a><!-- %s --></nav>")
         (org-html-head (concat "<link rel=\"stylesheet\" href=\"ocra.css\">\n"
                                "<link rel=\"stylesheet\" href=\"stile.css\">\n"
                                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")))

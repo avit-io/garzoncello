@@ -13,8 +13,12 @@ Il garzoncello era l'ultimo arrivato in bottega: macinava i colori prima di tocc
 
 Dentro Emacs: il libro è in `libro/`, in Org, e comincia da [`libro/README.org`](libro/README.org).
 Ogni esempio si valuta dove sta, con `C-c C-c`, dopo aver caricato una volta `tools/libro.el`
-(`M-x load-file`), che insegna a Org a valutarli come al prompt di Emacs e di Racket. Oggi ci sono i capitoli 1–9; i capitoli 10–19 sono ancora
-nell'edizione in Racket, sul ramo `main`.
+(`M-x load-file`), che insegna a Org a valutarli come al prompt di Emacs e di Racket. I capitoli
+sono diciannove; dal quindicesimo gli esempi caricano bottega e gli danno da giudicare i moduli che
+stanno in `libro/bottega/`.
+
+Il sito è lo stesso libro, esportato in HTML nei colori di Ocra: la pagina iniziale è
+`libro/README.org`, lo stile `libro/stile.css`.
 
 ## Come si costruisce
 
