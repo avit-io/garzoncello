@@ -2,11 +2,12 @@
   description = "Garzoncello: SICP per gradi, in Emacs Lisp con Racket accanto, verso bottega";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-  # Di bottega servono i sorgenti: lisp/bottega-ocra.el per i colori del sito, e il linguaggio,
-  # che gli ultimi capitoli del libro usano davvero. Non serve il suo flake.
+  # Di bottega servono i sorgenti del linguaggio, che gli ultimi capitoli del libro usano davvero;
+  # di Ocra quelli per i colori del sito. Non servono i loro flake.
   inputs.bottega = { url = "github:avit-io/bottega"; flake = false; };
+  inputs.ocra = { url = "github:avit-io/ocra"; flake = false; };
 
-  outputs = { self, nixpkgs, bottega, ... }:
+  outputs = { self, nixpkgs, bottega, ocra, ... }:
     let
       # ponytail: solo x86_64-linux, come bottega; genAttrs sui sistemi quando serve.
       system = "x86_64-linux";
@@ -36,7 +37,7 @@
         export HOME=$TMPDIR
         cp -r ${source} src && chmod -R u+w src && cd src
         mkdir -p _site
-        emacs --batch -L ${bottega}/lisp -l bottega-ocra -f bottega-ocra-batch css > _site/ocra.css
+        emacs --batch -Q -L ${ocra}/lisp -l ocra -f ocra-batch css > _site/ocra.css
         emacs --batch -Q -l tools/libro.el -f garzoncello-libro-site
         cp -r _site $out
       '';
